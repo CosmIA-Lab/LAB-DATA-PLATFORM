@@ -1,0 +1,49 @@
+02-meltano/jogo/index.html
+  s_b78f110ea19844::t_994d6c7c2b27c5 1-898
+  s_b78f110ea19844::t_9d597849516eee 899-909
+02-meltano/jogo/roteiro.md
+  s_b78f110ea19844::t_ad0591a756fac9 1-102
+04-kubernetes-e-okd/jogo/index.html
+  s_b78f110ea19844::t_ef209006d96894 1-1004
+05-gitops/jogo/roteiro.md
+  s_b78f110ea19844::t_377705559ae66c 1-140
+04-kubernetes-e-okd/jogo/roteiro.md
+  s_b78f110ea19844::t_c580f93be81869 1-155
+03-dlt/jogo/roteiro.md
+  s_b78f110ea19844::t_a95e2d85a59728 1-138
+06-cqrs/jogo/roteiro.md
+  s_b78f110ea19844::t_eabf3bdaacd888 1-127
+06-cqrs/jogo/index.html
+  s_b78f110ea19844::t_9edada8adc67f6 1-814
+  s_b78f110ea19844::t_8f8a77ede16531 815-830
+03-dlt/jogo/index.html
+  s_b78f110ea19844::t_ce3e785f9fefa4 1-1047
+  s_b78f110ea19844::t_be2085e9a84bb8 1048-1049
+01-singer/jogo/index.html
+  s_b78f110ea19844::t_7e8861575626f2 1-1062
+  s_b78f110ea19844::t_38c5050df081a4 1063
+01-singer/jogo/roteiro.md
+  s_b78f110ea19844::t_632d32cfd91a92 1-120
+00-mapa-de-estudo.md
+  s_b78f110ea19844::t_87d1b42efc9816 3,29,48
+05-gitops/jogo/index.html
+  s_b78f110ea19844::t_b2aa63fdad778c 1-1004
+README.md
+  s_b78f110ea19844::t_54081e0ce920dd 14-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "77d9f28222433640681aabf3fdc95cd7baab72e7",
+  "prompts": {},
+  "sessions": {
+    "s_b78f110ea19844": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ca1dccac-8d99-4f34-ad62-4aa726a22afb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "alan <nascimentoalankst@gmail.com>"
+    }
+  }
+}
