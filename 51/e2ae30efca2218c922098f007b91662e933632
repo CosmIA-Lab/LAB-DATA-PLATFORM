@@ -1,0 +1,19 @@
+README.md
+  s_b78f110ea19844::t_0a616ffbff6f64 16-21,25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "51e2ae30efca2218c922098f007b91662e933632",
+  "prompts": {},
+  "sessions": {
+    "s_b78f110ea19844": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ca1dccac-8d99-4f34-ad62-4aa726a22afb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "alan <nascimentoalankst@gmail.com>"
+    }
+  }
+}
