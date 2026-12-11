@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>O livro e o quadro: desvendando o CQRS (ponto 06, autoestudo)</title>
+<!-- Opcional: se houver internet, carrega a Atkinson Hyperlegible; sem internet, usa a fonte instalada ou a do sistema. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" media="print" onload="this.media='all'">
+<style>
+:root{
+  --bg:#141a2e; --surface:#1f2742; --line:#38446b; --fg:#f4f6fd; --dim:#c6cde6;
+  --accent:#ffcf5a; --accent-soft:#3a3320; --ok:#5fe0a0; --ok-soft:#173a2c; --no:#ff9b91; --no-soft:#44222a;
+  --ink:#1a2238; --edge:#0b0f1c;
+  --f:"Atkinson Hyperlegible","Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Ubuntu,sans-serif;
+  --fm:"Atkinson Hyperlegible Mono",ui-monospace,SFMono-Regular,Menlo,"DejaVu Sans Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#070a14;color:var(--fg);font-family:var(--f)}
+button{font-family:var(--f);cursor:pointer}
+button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:var(--bg);transform-origin:0 0;overflow:hidden}
+code{font-family:var(--fm);font-size:.9em;background:#0d1224;border:1.5px solid var(--line);border-radius:6px;padding:0 6px;color:#ffe6a6}
+
+/* Barra superior */
+#hud{position:absolute;left:48px;right:48px;top:18px;height:52px;display:flex;align-items:center;gap:14px}
+#hud .mission{font-size:19px;color:var(--dim);white-space:nowrap}
+#hud .mission b{color:var(--accent)}
+#hud .where{font-size:18px;font-weight:700;color:var(--fg);background:var(--surface);border:3px solid var(--edge);border-radius:12px;padding:6px 14px;white-space:nowrap}
+#hud .sp{flex:1}
+#snd{font-size:16px;font-weight:700;color:var(--dim);background:transparent;border:2px dashed var(--line);border-radius:10px;padding:7px 12px;white-space:nowrap}
+#snd.on{color:var(--ok);border-color:var(--ok);border-style:solid}
+.stat{font-size:17px;font-weight:700;border:3px solid var(--edge);border-radius:12px;box-shadow:0 4px 0 var(--edge);background:var(--accent);color:var(--ink);padding:6px 14px;white-space:nowrap}
+.stat b{font-size:20px}
+.stat.score{background:#cfd8ff}
+.stat.bump{animation:bump .4s ease}
+@keyframes bump{50%{transform:scale(1.12)}}
+
+/* Mapa da cidade */
+#map{position:absolute;left:48px;right:48px;top:80px;height:196px;border-radius:18px;border:4px solid var(--edge);box-shadow:0 6px 0 var(--edge);overflow:hidden;transition:opacity .3s}
+#map svg{width:100%;height:100%;display:block}
+#map .pl{font-family:var(--f);font-size:19px;font-weight:700;fill:#fff;paint-order:stroke;stroke:var(--ink);stroke-width:5px;stroke-linejoin:round}
+#map .cc{font-family:var(--f);font-size:15px;font-weight:700;fill:var(--accent);paint-order:stroke;stroke:var(--ink);stroke-width:4px;stroke-linejoin:round}
+#map .tile{fill:#fff;stroke:var(--ink);stroke-width:3.5}
+#map .node.cur .tile{fill:var(--accent);stroke-width:5}
+#map .node.done .tile{fill:var(--ok)}
+#map .badge{fill:var(--ink)}
+#map .bn{font-family:var(--f);font-size:14px;font-weight:700;fill:#fff}
+#hero{transition:transform 1.3s cubic-bezier(.45,0,.25,1)}
+#bob{animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-5px) rotate(3deg)}}
+#stage.wide #map{opacity:0;pointer-events:none}
+
+/* Cena */
+#scene{position:absolute;left:48px;right:48px;top:288px;height:424px;background:var(--surface);border:4px solid var(--edge);border-radius:18px;box-shadow:0 6px 0 var(--edge);padding:22px 30px;overflow:hidden;transition:top .3s,height .3s}
+#stage.wide #scene{top:80px;height:632px}
+.scene{display:none;height:100%;flex-direction:column;gap:14px}
+.scene.on{display:flex}
+.r{opacity:0;transform:translateY(8px);transition:opacity .35s ease,transform .35s ease}
+.r.on{opacity:1;transform:none}
+.label{font-family:var(--fm);font-size:16px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.title{font-weight:700;font-size:40px;line-height:1.08}
+.hd{display:flex;flex-direction:column;gap:6px}
+.card{background:var(--bg);border:3px solid var(--edge);border-radius:14px;box-shadow:0 4px 0 var(--edge);padding:14px 18px;display:flex;flex-direction:column;gap:7px}
+.card .k{font-family:var(--fm);font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);line-height:1.3}
+.card h2{font-size:25px;line-height:1.15;font-weight:700}
+.card p{font-size:19px;line-height:1.32;color:var(--fg)}
+.card .src{margin-top:auto;font-size:14px;color:var(--dim);font-style:italic;line-height:1.3}
+.card.case{background:var(--no-soft);border-color:var(--edge)}
+.card.case .k{color:var(--no)}
+.card.tool .k{color:var(--ok)}
+.card.princ .k{color:var(--accent)}
+.card.princ h2{font-size:28px}
+.grid{display:grid;gap:14px;flex:1;min-height:0}
+.g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)} .g2{grid-template-columns:repeat(2,1fr)}
+
+
+.defs{grid-template-rows:repeat(3,1fr)}
+.defs .card{padding:10px 16px;gap:4px}
+.defs .card h2{font-size:21px}
+.defs .card p{font-size:17px;line-height:1.28}
+.defs .card .src{font-size:13px}
+#stage.wide .title{font-size:36px}
+.fb:empty::before{content:attr(data-ph);color:var(--dim);font-size:18px}
+.whyg .card h2{font-size:28px}
+.whyg .card p:not(.k):not(.src){font-size:23px;line-height:1.3}
+.cast{flex:none}
+.cast .card{padding:18px 20px}
+/* Abertura */
+.open{display:grid;grid-template-columns:1fr 600px;gap:30px;align-items:center;height:100%}
+.open .left{display:flex;flex-direction:column;gap:16px}
+.open .big{font-size:76px;font-weight:700;line-height:1.02;color:var(--accent)}
+.open .sub{font-size:27px;line-height:1.3}
+.open .note{font-size:19px;color:var(--dim);line-height:1.4}
+.cta{align-self:flex-start;font-size:26px;font-weight:700;color:var(--ink);background:var(--ok);border:4px solid var(--edge);border-radius:14px;box-shadow:0 6px 0 var(--edge);padding:14px 26px;margin-top:6px}
+.cta:active{transform:translateY(4px);box-shadow:0 2px 0 var(--edge)}
+.open svg{width:100%;height:auto}
+
+/* Bilhete */
+.ticketw{display:grid;grid-template-columns:1fr 620px;gap:34px;align-items:center;height:100%}
+.ticketw .left{display:flex;flex-direction:column;gap:16px}
+.ticket{background:var(--bg);border:3px dashed var(--accent);border-radius:16px;padding:22px 26px;transform:rotate(1.2deg)}
+.ticket .th{font-family:var(--fm);font-size:16px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);border-bottom:2px dashed var(--line);padding-bottom:10px;margin-bottom:14px}
+.ticket dl{display:grid;grid-template-columns:auto 1fr;gap:12px 18px;align-items:baseline}
+.ticket dt{font-family:var(--fm);font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.ticket dd{font-size:21px;font-weight:700;line-height:1.28}
+
+/* Objetivo e elenco */
+.goal{font-size:34px;font-weight:700;line-height:1.25;background:var(--bg);border:3px solid var(--accent);border-radius:16px;padding:20px 26px}
+.cast .card{flex-direction:row;align-items:center;gap:16px}
+.cast svg{width:104px;height:104px;flex:none;border-radius:50%;border:4px solid var(--edge)}
+.cast h2{font-size:24px}
+.cast p{font-size:18px}
+
+/* Rota */
+.route{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;flex:1}
+.route .card{flex-direction:row;align-items:center;gap:14px;padding:10px 14px}
+.route svg{width:58px;height:58px;flex:none}
+.route h2{font-size:22px}
+.route p{font-size:18px;color:var(--dim)}
+.route .card.dest{border-color:var(--ok)}
+
+/* Parada */
+.phase{display:grid;grid-template-columns:300px 1fr;gap:22px;height:100%}
+.phase .ask{display:flex;flex-direction:column;justify-content:center;gap:12px;border-right:3px solid var(--line);padding-right:20px}
+.phase .ask .q{font-size:34px;font-weight:700;line-height:1.14}
+.phase .ask .pc{font-size:18px;color:var(--dim);line-height:1.3}
+.phase .ask .pc b{color:var(--accent)}
+.phase .grid{grid-template-columns:0.82fr 1.1fr 1.1fr}
+
+/* Exercício */
+.xhd{display:flex;align-items:flex-start;gap:16px}
+.xhd .hd{flex:1}
+.xhd .q{font-size:29px;font-weight:700;line-height:1.2}
+.redo{flex:none;font-size:16px;font-weight:700;color:var(--fg);background:transparent;border:2px solid var(--line);border-radius:10px;padding:7px 12px}
+.opts{display:flex;flex-direction:column;gap:10px}
+.opt{display:flex;align-items:center;gap:14px;text-align:left;font-size:22px;line-height:1.25;color:var(--fg);background:var(--bg);border:3px solid var(--line);border-radius:12px;padding:11px 16px}
+.opt i{font-style:normal;flex:none;width:34px;height:34px;border-radius:50%;background:var(--surface);border:2px solid var(--dim);display:grid;place-items:center;font-size:17px;font-weight:700}
+.opt:hover{border-color:var(--dim)}
+.opt.no{border-color:var(--no);background:var(--no-soft)}
+.opt.ok{border-color:var(--ok);background:var(--ok-soft)}
+.opt.ok i{background:var(--ok);color:var(--ink);border-color:var(--ok)}
+.opt.no i{background:var(--no);color:var(--ink);border-color:var(--no)}
+.fb{border:3px solid var(--line);border-radius:12px;padding:12px 16px;font-size:20px;line-height:1.35;min-height:64px;background:var(--bg)}
+.fb:empty{border-style:dashed}
+.fb.ok{border-color:var(--ok)} .fb.no{border-color:var(--no)}
+.fb b.v{display:inline-block;margin-right:8px}
+.fb.ok b.v{color:var(--ok)} .fb.no b.v{color:var(--no)}
+.fb .src{display:block;margin-top:6px;font-size:15px;font-style:italic;color:var(--dim)}
+.crows{display:flex;flex-direction:column;gap:6px}
+.crow{display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:center;background:var(--bg);border:3px solid var(--line);border-radius:12px;padding:8px 12px}
+.crow .it{font-size:19px;line-height:1.22}
+.crow .cats{display:flex;gap:8px}
+.cat{font-size:17px;font-weight:700;color:var(--fg);background:var(--surface);border:2px solid var(--dim);border-radius:999px;padding:6px 14px;white-space:nowrap}
+.cat[aria-pressed="true"]{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+.crow .why{grid-column:1/-1;font-size:15px;color:var(--dim);line-height:1.3;display:none}
+.crow.ok{border-color:var(--ok)} .crow.no{border-color:var(--no)}
+.crow.ok .why,.crow.no .why{display:block}
+.crow.ok .why::before{content:"✓ Certo. ";color:var(--ok);font-weight:700}
+.crow.no .why::before{content:"✗ Não. ";color:var(--no);font-weight:700}
+.xbar{display:flex;gap:12px;align-items:center}
+.chk{font-size:20px;font-weight:700;color:var(--ink);background:var(--accent);border:3px solid var(--edge);border-radius:12px;box-shadow:0 4px 0 var(--edge);padding:9px 18px}
+.chk:disabled{opacity:.4;cursor:default}
+.chk.sec{background:#cfd8ff}
+.xbar .hint{font-size:17px;color:var(--dim)}
+.xbar .fb{flex:1;min-height:0;padding:8px 14px;font-size:18px;line-height:1.3}
+.xbar .fb .src{margin-top:2px;font-size:14px}
+.crow{padding:5px 12px}
+.ordw{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;flex:1;min-height:0}
+.ordl{display:flex;flex-direction:column;gap:9px}
+.oit{display:flex;align-items:center;gap:14px;text-align:left;font-size:21px;line-height:1.25;color:var(--fg);background:var(--bg);border:3px solid var(--line);border-radius:12px;padding:10px 14px}
+.oit i{font-style:normal;flex:none;width:36px;height:36px;border-radius:50%;border:2px dashed var(--dim);display:grid;place-items:center;font-size:18px;font-weight:700;color:var(--dim)}
+.oit.set i{border:2px solid var(--accent);background:var(--accent);color:var(--ink)}
+.oit.ok{border-color:var(--ok)} .oit.no{border-color:var(--no)}
+.ordr{display:flex;flex-direction:column;gap:10px}
+.ordr .fb{flex:1}
+.fb ol{margin:6px 0 0 24px;font-size:17px}
+
+/* Mochila final */
+.bag{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;flex:1;min-height:0}
+.bag .card{padding:10px 14px;gap:4px;transition:all .35s ease}
+.bag .card h2{font-size:20px;line-height:1.12}
+.bag .card p{font-size:16px;line-height:1.25}
+.bag .card p.k{font-size:13px}
+.bag .card .pk{display:none;font-size:15px;font-weight:700;color:var(--ok);line-height:1.3}
+.bag.picked .card.pick{border-color:var(--ok);background:var(--ok-soft);transform:translateY(-4px)}
+.bag.picked .card.pick .pk{display:block}
+.bag.picked .card:not(.pick){opacity:.42}
+.endbar{display:none;align-items:center;gap:14px;flex:none}
+.endbar.show{display:flex}
+.endbar .sc{flex:1;font-size:18px;line-height:1.3}
+.endbar .sc b{color:var(--accent)}
+.redolist{display:inline-flex;gap:6px;flex-wrap:wrap;margin-left:8px;vertical-align:middle}
+.redolist button{font-size:14px;font-weight:700;color:var(--fg);background:var(--bg);border:2px solid var(--no);border-radius:999px;padding:4px 12px}
+
+/* Diálogo */
+#dlg{position:absolute;left:48px;right:48px;bottom:24px;height:150px;border:4px solid var(--edge);border-radius:20px;box-shadow:0 6px 0 var(--edge);display:flex;align-items:center;gap:22px;padding:0 20px 0 18px;background:#26315a}
+#dlg.atalho{background:#4a2530} #dlg.sexta{background:#4a3a1c}
+#face{width:112px;height:112px;flex:none;border-radius:50%;border:4px solid var(--edge);background:#7fd3ee}
+#dlg.atalho #face{background:#ffc2bc} #dlg.sexta #face{background:#ffe9a8}
+#face.pop{animation:pop .3s ease}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+#txt{flex:1;min-width:0}
+#who{font-size:18px;font-weight:700;letter-spacing:.04em;color:var(--accent);margin-bottom:6px}
+#dlg.atalho #who{color:var(--no)} #dlg.sexta #who{color:var(--accent)}
+#say{font-size:29px;font-weight:700;line-height:1.2;text-wrap:balance}
+#dlg.atalho #say,#dlg.sexta #say{font-weight:400;font-style:italic}
+#navb{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#navb .row{display:flex;gap:10px}
+#navb button{font-size:20px;font-weight:700;color:var(--ink);background:var(--accent);border:4px solid var(--edge);border-radius:14px;box-shadow:0 5px 0 var(--edge);padding:10px 18px}
+#navb #bprev{background:#cfd8ff}
+#navb button:active{transform:translateY(4px);box-shadow:0 1px 0 var(--edge)}
+#navb button:disabled{opacity:.35;cursor:default}
+#navb .keys{font-size:15px;color:var(--dim)}
+#dlg.shake{animation:shake .8s cubic-bezier(.36,.07,.19,.97)}
+@keyframes shake{0%,100%{transform:translate(0)}15%{transform:translate(-8px,2px)}30%{transform:translate(9px,-3px)}45%{transform:translate(-7px,2px)}60%{transform:translate(6px,1px)}75%{transform:translate(-3px,-1px)}}
+#dlg.stomp{animation:stomp .7s ease}
+@keyframes stomp{0%,100%{transform:translateY(0)}20%{transform:translateY(-8px)}35%{transform:translateY(3px)}55%{transform:translateY(-5px)}70%{transform:translateY(2px)}}
+
+/* Aviso para girar o celular */
+#rotate{display:none;position:fixed;inset:0;z-index:999;background:#0b1030;color:#f4f6fd;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;padding:24px;font-family:var(--f)}
+#rotate svg{width:150px;height:150px}
+#rotate .ph{transform-origin:100px 100px;animation:turnphone 2.4s ease-in-out infinite}
+@keyframes turnphone{0%,25%{transform:rotate(0)}55%,85%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+#rotate b{font-size:26px;line-height:1.2}
+#rotate span{font-size:17px;color:#cfd8ff;max-width:320px;line-height:1.4}
+@media (orientation:portrait) and (max-width:900px){#rotate{display:flex}}
+
+@media (prefers-reduced-motion:reduce){
+  #hero,.r,#scene{transition:none} #bob,#face.pop,.stat.bump,#dlg.shake,#dlg.stomp,#rotate .ph{animation:none}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="c-lia" viewBox="0 0 100 100">
+<path d="M14 104c0-22 16-34 36-34s36 12 36 34z" fill="#4f63e6" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M41 70l9 11l9-11" fill="#fff" stroke="#1a2238" stroke-width="2.4" stroke-linejoin="round"/>
+<circle cx="50" cy="19" r="9" fill="#5a3825" stroke="#1a2238" stroke-width="2.6"/>
+<ellipse cx="50" cy="47" rx="19" ry="21" fill="#e9b48c" stroke="#1a2238" stroke-width="2.6"/>
+<path d="M31 45c0-15 8-21 19-21s19 6 19 21c-6-8-12-10-19-10s-13 2-19 10z" fill="#5a3825" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<circle cx="42" cy="49" r="6.4" fill="#fff" fill-opacity=".55" stroke="#1a2238" stroke-width="2.2"/><circle cx="58" cy="49" r="6.4" fill="#fff" fill-opacity=".55" stroke="#1a2238" stroke-width="2.2"/><path d="M48.4 49h3.2" stroke="#1a2238" stroke-width="2.2"/>
+<circle cx="42" cy="49.5" r="2.3" fill="#1a2238"/><circle cx="58" cy="49.5" r="2.3" fill="#1a2238"/>
+<path d="M43 59q7 6 14 0" fill="none" stroke="#1a2238" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M69 34l9-16l3.4 2l-9 16z" fill="#ffcf5a" stroke="#1a2238" stroke-width="2"/><path d="M69 34l-1 4l3.4-2" fill="#1a2238"/>
+</symbol>
+<symbol id="c-atalho" viewBox="0 0 100 100">
+<path d="M14 104c0-22 16-34 36-34s36 12 36 34z" fill="#3a3142" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M50 70l-6 30M50 70l6 30" stroke="#d9463e" stroke-width="4"/>
+<ellipse cx="50" cy="49" rx="19" ry="21" fill="#d9a074" stroke="#1a2238" stroke-width="2.6"/>
+<path d="M30 42c0-15 9-23 20-23s20 8 20 23z" fill="#d9463e" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M66 40h19l-3 6H66z" fill="#b8352e" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M39 32h18M52 27l5 5l-5 5" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M37 51h9M55 51h9" stroke="#1a2238" stroke-width="3.2" stroke-linecap="round"/>
+<path d="M36 46l10 1.5M64 44l-10 3" stroke="#1a2238" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M39 59q11 10 22-2q-1 5-11 7q-8 0-11-5z" fill="#fff" stroke="#1a2238" stroke-width="2.2" stroke-linejoin="round"/>
+</symbol>
+<symbol id="c-sexta" viewBox="0 0 100 100">
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M36 80v12M64 80v12"/><path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M27 94c0-5 12-5 12 0zM61 94c0-5 12-5 12 0z" fill="#7a4a1c"/>
+<rect stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" x="15" y="18" width="70" height="66" rx="10" fill="#f8cb5c"/><path d="M60 38h25v36c0 6-4 10-10 10H60z" fill="#e9b540"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M15 28a10 10 0 0 1 10-10h50a10 10 0 0 1 10 10v10H15z" fill="#e2673b"/>
+<rect stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" x="30" y="9" width="8" height="18" rx="4" fill="#f6f8fd"/><rect stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" x="62" y="9" width="8" height="18" rx="4" fill="#f6f8fd"/>
+<text x="50" y="34" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="11" fill="#fff">SEXTA</text>
+<ellipse cx="39" cy="57" rx="5" ry="6" fill="#fff" stroke="#1a2238" stroke-width="2"/><ellipse cx="61" cy="57" rx="5" ry="6" fill="#fff" stroke="#1a2238" stroke-width="2"/><circle cx="40" cy="58" r="2.6" fill="#1a2238"/><circle cx="60" cy="58" r="2.6" fill="#1a2238"/>
+<path d="M30 47l14 5M70 47l-14 5" stroke="#1a2238" stroke-width="3" stroke-linecap="round"/><path d="M41 73q9-6 18 0" stroke="#1a2238" stroke-width="3" fill="none" stroke-linecap="round"/>
+</symbol>
+</defs></svg>
+
+<div id="rotate" role="status"><svg viewBox="0 0 200 200" aria-hidden="true"><g class="ph"><rect x="62" y="24" width="76" height="152" rx="14" fill="#ffcf5a" stroke="#1a2238" stroke-width="7"/><rect x="72" y="40" width="56" height="110" rx="4" fill="#1b2f6e"/><circle cx="100" cy="163" r="6" fill="#1a2238"/></g></svg><b>Vire o celular</b><span>O jogo de estudo do CQRS foi feito para a tela deitada.</span></div>
+
+<div id="stage">
+<script>
+/* Ajusta o palco de 1600x900 à tela assim que ele existe. */
+(function(){var s=document.getElementById('stage');
+ function f(){var k=Math.min(innerWidth/1600,innerHeight/900);s.style.transform='scale('+k+') translate(-50%,-50%)'}
+ f();addEventListener('resize',f);addEventListener('orientationchange',function(){setTimeout(f,250)});
+ if(window.visualViewport)visualViewport.addEventListener('resize',f);})();
+</script>
+  <div id="hud">
+    <span class="mission"><b>O livro e o quadro</b> · CQRS</span>
+    <span class="where" id="where">Antes de partir</span>
+    <span class="sp"></span>
+    <button id="snd" type="button" title="Liga ou desliga o som (tecla M)">♪ Som desligado: toque ou M</button>
+    <span class="stat score" id="scorestat" title="Exercícios acertados na primeira tentativa">Acertos de primeira: <b id="h-score">0</b> de 8</span>
+    <span class="stat" id="bagstat" title="Ferramentas guardadas na mochila">Mochila: <b id="h-bag">0</b> de 8</span>
+  </div>
+
+  <div id="map"></div>
+  <div id="scene"></div>
+
+  <div id="dlg">
+    <svg id="face" viewBox="0 0 100 100" aria-hidden="true"><use id="faceuse" href="#c-lia"/></svg>
+    <div id="txt"><p id="who"></p><p id="say" aria-live="polite"></p></div>
+    <div id="navb">
+      <div class="row"><button id="bprev" type="button">◀ Passo anterior</button><button id="bnext" type="button">Próximo passo ▶</button></div>
+      <span class="keys" id="keys">Setas ← → também navegam · <span id="pos"></span></span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var KEY='lab-data-platform:06-cqrs:jogo:v1';
+  var WHO={lia:'Lia, a escrivã (sua guia)',atalho:'Atalho (o tropeço)',sexta:'Sexta-feira (o prazo)'};
+
+  /* ---------- Paradas: conteúdo tirado de 06-cqrs/README.md (seção citada em "Fonte no guia") ---------- */
+  var STOPS=[
+    {place:'Balcão',art:'o balcão',concept:'comando',q:'Como se pede uma mudança?',
+     pr:'Peça como tarefa de negócio. O pedido pode ser recusado.',
+     say:'peça como tarefa de negócio, e aceite que o pedido pode ser recusado.',
+     tool:'Comando com nome de tarefa',
+     tt:'O Azure recomenda “Book hotel room” em vez de “Set ReservationStatus to Reserved”. Quem aceita ou recusa o comando é o write model.',
+     ts:'Conceitos centrais do CQRS (Command)',
+     vj:'O webhook do gateway de pagamento vira o comando <code>ConfirmarPagamento(812)</code>. O lojista cancela com <code>CancelarPedido(812)</code>. Nenhum dos dois é um UPDATE direto na tabela de pedidos.',
+     vjs:'Aplicação ao caso VendaJá',
+     vjSay:'Na VendaJá: o webhook do gateway vira o comando ConfirmarPagamento, não um UPDATE na tabela.',
+     xSay:'escolha o comando bem escrito.'},
+    {place:'Cartório',art:'o cartório',concept:'write model',q:'Quem decide se o pedido vale?',
+     pr:'A regra decide com o write model, nunca com o read model.',
+     say:'a regra decide com o write model, nunca com o read model.',
+     tool:'Write model com versão (concorrência otimista)',
+     tt:'Guarda validação e regras, normalizado. No laboratório do guia, <code>UNIQUE (conta_id, versao)</code> recusa a segunda escrita feita sobre uma versão já ultrapassada.',
+     ts:'Conceitos centrais; Mão na massa, passo 6; Erros comuns',
+     vj:'<code>ReembolsarPedido(812)</code> relê os eventos do pedido 812, não o banco de análise. Se dois reembolsos leem a versão 4 ao mesmo tempo, o segundo recebe conflito, relê e é recusado.',
+     vjs:'Mão na massa, passo 6, aplicado à VendaJá',
+     vjSay:'Na VendaJá: o reembolso relê os eventos do pedido, e a versão barra o reembolso em dobro.',
+     xSay:'onde o handler confere se o pedido já foi reembolsado?',
+     lines:[['atalho','Eu validei o saque lendo a tabela de saldos do read model. Ela estava atrasada.']]},
+    {place:'Livro',art:'o livro de registros',concept:'evento',q:'O que fica escrito, e pode ser apagado?',
+     pr:'Grave o que aconteceu, em ordem, sem sobrescrever.',
+     say:'grave o que aconteceu, em ordem, sem sobrescrever.',
+     tool:'Evento em log só de acréscimo (append-only)',
+     tt:'Fowler: event sourcing guarda “all changes to application state [...] as a sequence of events”, o que permite reconstruir, consultar no tempo e fazer replay. Combina com CQRS, mas é opcional.',
+     ts:'Conceitos centrais (Event sourcing); Por que CQRS não exige event sourcing',
+     vj:'<code>PagamentoAprovado(812, R$ 120)</code> e depois <code>PedidoReembolsado(812)</code> entram no fim do log. O evento diz o que aconteceu, não só “status = reembolsado”. O status atual se calcula relendo.',
+     vjs:'Onde a analogia quebra (intenção ou estado), aplicado',
+     vjSay:'Na VendaJá: PagamentoAprovado entra no fim do log, e o status atual se calcula relendo.',
+     xSay:'o que é obrigatório para fazer CQRS?'},
+    {place:'Copista',art:'a mesa do copista',concept:'projeção',q:'Como o fato chega ao quadro sem ser contado duas vezes?',
+     pr:'Projeção idempotente: read model e checkpoint na mesma transação.',
+     say:'projeção idempotente. Read model e checkpoint mudam na mesma transação.',
+     tool:'Projeção com checkpoint',
+     tt:'Lê só os eventos depois do checkpoint, aplica cada um e grava read model e checkpoint juntos: rodar de novo processa 0 eventos. A entrega costuma ser “at least once” (pelo menos uma vez).',
+     ts:'Como funciona; Mão na massa, passo 5; Erros comuns',
+     vj:'No pipeline que abastece o banco de análise, o checkpoint é o bookmark da mensagem <code>STATE</code> do Singer: “até onde já processei”. No dlt (ponto 03), <code>merge</code> mescla por chave sem duplicar.',
+     vjs:'Ponte com plataforma de dados; Conexões com os pontos 01 e 03',
+     vjSay:'Na VendaJá: o checkpoint é o bookmark da mensagem STATE do Singer, até onde já processei.',
+     xSay:'o pod cai no meio da projeção. O que acontece quando ele volta?',
+     lines:[['atalho','Processei o mesmo evento duas vezes, e o read model divergiu do log.']]},
+    {place:'Quadro',art:'o quadro da praça',concept:'read model e consulta',q:'Como responder rápido sem passar pelo cartório?',
+     pr:'A consulta só lê, numa tabela já montada para a pergunta.',
+     say:'a consulta só lê, numa tabela já montada para a pergunta.',
+     tool:'Read model desnormalizado',
+     tt:'Young chama a leitura de “Thin Read Layer”: lê direto do banco e monta DTOs (Data Transfer Objects, objetos só de dados), sem passar pelo domínio. A consulta nunca altera dados.',
+     ts:'Conceitos centrais (Query, Read model)',
+     vj:'No banco de análise, <code>receita_por_loja_por_dia</code> já vem somada e desnormalizada. O relatório faz um SELECT ali, sem juntar pedidos e pagamentos na hora e sem tocar no banco do checkout.',
+     vjs:'Ponte: onde a analogia vale',
+     vjSay:'Na VendaJá: o banco de análise já guarda a receita somada por loja e por dia.',
+     xSay:'classifique cada pedido como comando ou consulta.'},
+    {place:'Relógio',art:'o relógio da praça',concept:'consistência eventual',q:'Quanto atrás o quadro pode estar?',
+     pr:'A leitura pode estar atrasada. Conte com isso e não decida com ela.',
+     say:'a leitura pode estar atrasada. Conte com isso e não decida com ela.',
+     tool:'Janela de consistência eventual',
+     tt:'Young: “Most systems can be eventually consistent on the Query side”. No laboratório do guia, com cinco eventos gravados, a consulta devolveu vazio até a projeção rodar.',
+     ts:'Conceitos centrais; Mão na massa, passos 2 e 3',
+     vj:'O pipeline roda em lote no cluster. Se roda de hora em hora, o banco de análise pode estar até uma hora atrás do checkout. Quem orquestra (Meltano, ponto 02) define essa janela.',
+     vjs:'Ponte: consistência eventual; Conexões com o ponto 02',
+     vjSay:'Então meça a janela: o intervalo do pipeline diz quanto o relatório pode estar atrás.',
+     xSay:'ordene o caminho de um pagamento, do webhook ao relatório.',
+     lines:[['atalho','Respondi “nenhuma venda” com cinco eventos já gravados. A projeção nem tinha rodado.'],['sexta','O relatório é sexta. Não dá para esperar a projeção alcançar.']]},
+    {place:'Livro relido',art:'o livro relido',concept:'replay',q:'E se o quadro da praça estragar?',
+     pr:'O read model é descartável: refaça relendo o log desde o início.',
+     say:'o read model é descartável. Apague e refaça relendo o log desde o início.',
+     tool:'Replay (reconstruir o read model)',
+     tt:'O Azure chama a materialized view de “completely disposable”: pode ser refeita inteira a partir da fonte. No laboratório, o saldo corrompido para 999999 voltou a 10. No replay, nada de efeito externo.',
+     ts:'Conceitos centrais; Mão na massa, passo 7; Erros comuns',
+     vj:'Apague <code>receita_por_loja_por_dia</code> e o checkpoint, e projete desde o evento 1. Mas, se o pipeline copia tabelas por cursor, o <code>replace</code> do dlt refaz o destino a partir do estado de hoje, não da história.',
+     vjs:'Onde a analogia quebra (transacionalidade e replay)',
+     vjSay:'Na VendaJá: com cópia por cursor, refazer traz o estado de hoje, não a história.',
+     xSay:'o banco de análise corrompeu. O que o replace devolve?',
+     lines:[['atalho','No replay, reenviei os avisos de pagamento. O sistema de fora não sabia que era replay.']]},
+    {place:'Vila vizinha',art:'a vila vizinha',concept:'quando não usar',q:'Esta parte do sistema precisa mesmo de CQRS?',
+     pr:'CQRS só no bounded context (contexto delimitado, termo do DDD, Domain-Driven Design) que pede.',
+     say:'CQRS só no bounded context que pede, nunca no sistema inteiro.',
+     tool:'Teste do “precisa mesmo?”',
+     tt:'Fowler: “for most systems CQRS adds risky complexity”. A favor: muitos usuários mudando os mesmos dados, leitura e escrita com cargas muito diferentes, regras complexas. Contra: um CRUD (criar, ler, atualizar, apagar) basta.',
+     ts:'Quando usar CQRS e quando não usar',
+     vj:'O banco de análise abastecido por ELT (extrair, carregar, transformar) é materialized view ou Reporting Database, não CQRS completo: não serve a própria aplicação, o esquema é de outro time e não há transação entre decisão e evento.',
+     vjs:'Ponte: conclusão honesta',
+     vjSay:'Na VendaJá: o banco de análise abastecido por ELT é um Reporting Database, não CQRS completo.',
+     xSay:'para cada parte da VendaJá, o que cabe?',
+     lines:[['atalho','Pus CQRS em toda a VendaJá, até no cadastro de categorias. Só ganhei complexidade.']]}
+  ];
+  var BAGTXT=['ConfirmarPagamento, não UPDATE status. Pode ser recusado.','A regra decide com os eventos; a versão barra a escrita em dobro.','Grave o que aconteceu, sem sobrescrever. Opcional para CQRS.','Read model e checkpoint na mesma transação.','Tabela pronta para a pergunta; a consulta só lê.','Saiba quanto a leitura atrasa; não decida com ela.','Apague e refaça relendo o log, sem efeito externo.','CQRS só no bounded context que pede.'];
+  var PICKS={3:'Desarma: “Processei o mesmo evento duas vezes.”',5:'Desarma: “Respondi nenhuma venda com cinco eventos gravados.”',7:'Desarma: “Pus CQRS em toda a VendaJá.”'};
+
+  /* ---------- Exercícios ---------- */
+  var EX={
+    x1:{type:'mc',q:'Qual destes é um comando bem escrito para a VendaJá?',src:'Conceitos centrais do CQRS (Command e Query)',opts:[
+      {t:'<code>ReembolsarPedido(812, motivo: produto com defeito)</code>',ok:true,fb:'É uma tarefa de negócio, como o “Book hotel room” do Azure. O write model pode recusar, por exemplo se o pedido 812 já foi reembolsado.'},
+      {t:'<code>UPDATE pedidos SET status = \'reembolsado\' WHERE id = 812</code>',fb:'Isso diz qual campo mudar, não qual tarefa fazer: é o “Set ReservationStatus to Reserved” que o Azure desaconselha. Não sobra lugar para a regra de negócio aceitar ou recusar.'},
+      {t:'<code>ListarPedidosDaLoja(7)</code>',fb:'Isso é uma consulta: devolve resultado e não muda o estado. Comando é o pedido para mudar algo.'}]},
+    x2:{type:'mc',q:'O comando ReembolsarPedido(812) chega. Onde o handler confere se o pedido já foi reembolsado?',src:'Erros comuns (ler o read model para validar um comando); Perguntas de revisão, 3',opts:[
+      {t:'Na tabela de pedidos do banco de análise, que já tem a coluna “reembolsado”.',fb:'O banco de análise é read model, eventualmente consistente: pode ainda não ter o último evento. Com ele, o pedido seria reembolsado duas vezes.'},
+      {t:'Nos eventos do pedido 812, no write model.',ok:true,fb:'A regra decide com o estado autoritativo. No laboratório do guia, o saque relê os eventos da conta, não a tabela de saldos. E se dois reembolsos chegarem juntos, a versão única recusa o segundo.'},
+      {t:'No painel do lojista, que mostra o status antes de ele clicar.',fb:'O painel lê um modelo de leitura e pode estar atrasado. A regra não pode depender do que alguém viu na tela.'}]},
+    x3:{type:'mc',q:'Para aplicar CQRS no checkout da VendaJá, o que é obrigatório?',src:'Por que CQRS não exige event sourcing; Erros comuns',opts:[
+      {t:'Event sourcing.',fb:'O CQRS Journey diz que “neither one necessarily implies the other”. Event sourcing só facilita refazer o read model por replay.'},
+      {t:'Uma fila de mensagens.',fb:'O Azure diz que mensageria “isn’t a requirement for CQRS”.'},
+      {t:'Dois bancos de dados separados.',fb:'O Azure descreve um CQRS básico com os dois modelos no mesmo banco, com lógica distinta. O CQRS Journey: o padrão “does not mandate that you split the data store”.'},
+      {t:'Nenhum dos três.',ok:true,fb:'CQRS é separar o modelo de escrita do de leitura. Event sourcing, fila e dois bancos combinam com ele, mas não são requisitos.'}]},
+    x4:{type:'mc',q:'A projeção grava a receita numa transação e o checkpoint em outra. O pod (contêiner no cluster) cai entre as duas. O que acontece quando ele volta?',src:'Mão na massa (função projetar), passo 5; Erros comuns',opts:[
+      {t:'Nada: o evento já foi aplicado, o checkpoint é só um detalhe.',fb:'O checkpoint ainda aponta para antes do evento, então a projeção vai ler esse evento de novo.'},
+      {t:'Reaplica PagamentoAprovado(812): a receita da loja soma os R$ 120 duas vezes.',ok:true,fb:'A receita foi gravada e o checkpoint não. Por isso, no laboratório do guia, read model e checkpoint mudam na mesma transação: rodar de novo processa 0 eventos.'},
+      {t:'Pula o evento: a receita fica sem os R$ 120.',fb:'Isso aconteceria na ordem inversa, gravando o checkpoint antes da receita. Aqui o problema é contar duas vezes.'}]},
+    x5:{type:'cls',q:'Classifique cada pedido na VendaJá: é comando ou consulta?',src:'A origem (CQS de Bertrand Meyer); Conceitos centrais',cats:['Comando','Consulta'],items:[
+      {t:'O gateway avisa por webhook que o pagamento do pedido 812 foi aprovado.',c:0,fb:'Muda o estado (vira ConfirmarPagamento) e pode ser recusado.'},
+      {t:'O painel do lojista mostra as vendas de hoje da loja 7.',c:1,fb:'Devolve resultado sem efeito colateral.'},
+      {t:'O lojista cancela o pedido 812.',c:0,fb:'Tarefa de negócio que o write model aceita ou recusa.'},
+      {t:'A API (interface de programação) da plataforma lista os pedidos abertos da loja 7.',c:1,fb:'Só lê. Listar não muda nada.'},
+      {t:'O BI (Business Intelligence) lê a receita por loja no banco de análise.',c:1,fb:'Só lê, e no read model.'}]},
+    x6:{type:'ord',q:'Ordene o caminho de um pagamento na VendaJá, do webhook até o relatório. Toque nos passos na ordem certa.',src:'Como funciona: o caminho de um comando até a consulta',
+      items:['O handler valida o comando ConfirmarPagamento(812).','O write model grava o evento PagamentoAprovado.','A projeção lê os eventos depois do checkpoint.','A projeção atualiza a receita e o checkpoint na mesma transação.','O relatório faz SELECT no banco de análise.'],
+      show:[2,4,0,3,1],
+      okfb:'Entre o passo 2 (evento gravado) e o passo 4 (projeção aplicada), o relatório ainda não vê o pagamento: essa é a janela de consistência eventual.',
+      nofb:'O fato nasce no write model (validar e gravar). Só depois a projeção o leva ao read model, e só então a consulta o vê. A ordem certa:'},
+    x7:{type:'mc',q:'A VendaJá copia a tabela de pedidos por cursor, sem eventos. O banco de análise corrompeu e você roda o replace do dlt. O que volta?',src:'Onde a analogia quebra; Conclusão honesta',opts:[
+      {t:'Toda a história de cada pedido, como num replay de eventos.',fb:'A cópia por cursor leva o estado atual das linhas. As mudanças entre uma execução e outra nunca foram copiadas.'},
+      {t:'O estado de hoje das tabelas: mudanças intermediárias e deletes não tratados ficam de fora.',ok:true,fb:'O guia: “Um replace refaz o destino a partir do estado de hoje, não da história.” A analogia com replay fica mais forte quando o pipeline consome um log de eventos ou de mudanças.'},
+      {t:'Nada: sem event sourcing não há como refazer o destino.',fb:'O replace refaz o destino, sim. O que ele não recupera é o histórico que a origem já sobrescreveu.'}]},
+    x8:{type:'cls',q:'Para cada parte da VendaJá, o que cabe?',src:'Quando usar CQRS e quando não usar (sinais a favor e contra)',cats:['CRUD basta','Reporting Database','Candidato a CQRS'],items:[
+      {t:'Cadastro de categorias da loja: poucas regras e ninguém disputa o mesmo dado.',c:0,fb:'Domínio simples. O CQRS Journey: “the majority of bounded contexts will probably not benefit”.'},
+      {t:'Relatório pesado de receita para o BI, rodado de madrugada.',c:1,fb:'Consulta pesada sem domínio que peça CQRS: Fowler sugere um Reporting Database, abastecido por “an overnight run”.'},
+      {t:'Checkout: muitos compradores disputam o mesmo estoque ao mesmo tempo, e a leitura é muito maior que a escrita.',c:2,fb:'Domínio colaborativo e cargas muito diferentes: os sinais a favor do CQRS.'},
+      {t:'Página “Sobre a loja”, editada só pelo lojista.',c:0,fb:'Regra simples, um só autor: CRUD basta.'}]}
+  };
+
+  /* ---------- Roteiro: uma entrada por passo (beat) ---------- */
+  var B=[];
+  function add(o){B.push(o)}
+  add({sc:'open',st:0,rev:0,who:'lia',t:'Uma cidade onde todo pedido passa por um cartório e aparece num quadro na praça.'});
+  add({sc:'ticket',st:0,rev:1,who:'lia',t:'Antes de partir, confira o seu bilhete de embarque e o caso que vamos usar.'});
+  add({sc:'defs',st:0,rev:1,who:'lia',t:'Primeiro, as palavras de que a rota depende. De onde vem o nome?'});
+  add({sc:'defs',st:0,rev:2,who:'lia',t:'Dois pedidos: o comando muda, a consulta só lê. E o evento registra o que mudou.'});
+  add({sc:'defs',st:0,rev:3,who:'lia',t:'E os dois modelos, ligados pela projeção, com um atraso entre eles.'});
+  add({sc:'why',st:0,rev:1,who:'lia',t:'Por que importa? Um modelo só para escrever e ler acaba fazendo as duas coisas mal.'});
+  add({sc:'why',st:0,rev:2,who:'lia',t:'E a leitura costuma ter duas ou mais ordens de grandeza a mais de transações.'});
+  add({sc:'why',st:0,rev:3,who:'lia',t:'Na VendaJá, o checkout e o relatório disputam o mesmo banco multilojas.'});
+  add({sc:'why',st:0,rev:3,who:'sexta',t:'O relatório é sexta. Não dá para rodar a consulta pesada no banco do checkout mesmo?'});
+  add({sc:'why',st:0,rev:3,who:'lia',t:'Dá, e é esse o problema: consulta complexa pesa no banco e disputa locks com a escrita.'});
+  add({sc:'goal',st:0,rev:1,who:'lia',t:'O objetivo desta jornada, em uma frase.'});
+  add({sc:'goal',st:0,rev:2,who:'lia',t:'Três vozes vão te acompanhar. Eu faço a pergunta de cada parada e dou nome ao princípio.'});
+  add({sc:'goal',st:0,rev:2,who:'atalho',t:'Eu sou o Atalho. Cada tropeço que eu contar está descrito no guia, e eu cometi todos.'});
+  add({sc:'goal',st:0,rev:2,who:'sexta',t:'E eu sou a Sexta-feira. Quando algo parecer demais, eu lembro do prazo.'});
+  add({sc:'route',st:0,rev:1,who:'lia',t:'A rota: cada lugar da cidade é uma peça do CQRS, na ordem em que o dado anda.'});
+  STOPS.forEach(function(s,k){
+    var n=k+1, P='p'+n;
+    add({sc:P,st:n,rev:0,bag:k,who:'lia',t:'Parada '+n+', '+s.art+': '+s.q.charAt(0).toLowerCase()+s.q.slice(1)});
+    add({sc:P,st:n,rev:1,bag:n,who:'lia',t:'Princípio: '+s.say});
+    (s.lines||[]).forEach(function(l){add({sc:P,st:n,rev:1,bag:n,who:l[0],t:l[1]})});
+    add({sc:P,st:n,rev:2,bag:n,who:'lia',t:s.vjSay});
+    add({sc:'x'+n,st:n,rev:0,bag:n,who:'lia',t:'Exercício da parada '+n+': '+s.xSay});
+  });
+  add({sc:'bag',st:9,rev:0,bag:8,who:'lia',t:'Chegamos ao mirante. Esta é a sua mochila completa.'});
+  add({sc:'bag',st:9,rev:0,bag:8,who:'sexta',t:'Oito ferramentas? O relatório é sexta. É coisa demais.'});
+  add({sc:'bag',st:9,rev:0,bag:8,pick:true,who:'lia',t:'Comece por três. Cada uma desarma um tropeço do Atalho.'});
+  add({sc:'bag',st:9,rev:0,bag:8,pick:true,end:true,who:'lia',t:'Agora explique em voz alta: comando, write model, evento, projeção, read model, consulta.'});
+
+  var WIDE={open:1,ticket:1,defs:1,why:1,goal:1,route:1,bag:1};
+  for(var i=1;i<=8;i++)WIDE['x'+i]=1;
+
+  /* ---------- Mapa ---------- */
+  var MAPN=[['Portão','partida'],['Balcão','comando'],['Cartório','write model'],['Livro','evento'],['Copista','projeção'],['Quadro','read model'],['Relógio','consistência eventual'],['Livro relido','replay'],['Vila vizinha','quando não usar'],['Mirante','mochila']];
+  var POS=[];for(var p=0;p<10;p++)POS.push([60+p*152,p%2?116:68]);
+  var S3='stroke="#1a2238" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
+  var ICON=[
+    '<path d="M-16 18V-2a16 16 0 0 1 32 0v20z" fill="#c98b52" '+S3+'/><path d="M-8 18V2a8 8 0 0 1 16 0v16z" fill="#1a2238"/>',
+    '<rect x="-12" y="-17" width="24" height="14" rx="2" fill="#9fdcff" '+S3+'/><rect x="-19" y="-3" width="38" height="19" rx="3" fill="#c98b52" '+S3+'/><path d="M4-3a5 5 0 0 1 10 0z" fill="#ffcf5a" '+S3+'/>',
+    '<path d="M-21-5L0-18L21-5z" fill="#e2673b" '+S3+'/><rect x="-18" y="-5" width="36" height="22" fill="#f7f1e1" '+S3+'/><path d="M-10-1v14M0-1v14M10-1v14" stroke="#1a2238" stroke-width="3.2"/>',
+    '<path d="M0-9C-6-14-14-14-20-11v24c6-3 14-3 20 2c6-5 14-5 20-2v-24c-6-3-14-3-20 2z" fill="#f7f1e1" '+S3+'/><path d="M0-9v24M-15-4h10M-15 2h10M5-4h10M5 2h10" stroke="#1a2238" stroke-width="2.4"/>',
+    '<path d="M16-19C0-15-9 1-12 15l5-2C-3 0 7-9 16-19z" fill="#f7f1e1" '+S3+'/><path d="M-12 15l-5 5M-19 19h22" stroke="#1a2238" stroke-width="3" stroke-linecap="round"/>',
+    '<rect x="-19" y="-17" width="38" height="25" rx="2" fill="#2f6b4f" '+S3+'/><path d="M-13-10h20M-13-4h26M-13 2h15" stroke="#fff" stroke-width="2.6"/><path d="M-12 8l-4 11M12 8l4 11" '+S3+'/>',
+    '<circle r="18" fill="#f7f1e1" '+S3+'/><path d="M0 0V-12M0 0l9 5" stroke="#1a2238" stroke-width="3.6" stroke-linecap="round"/><circle r="2.5" fill="#1a2238"/>',
+    '<path d="M13-12A17 17 0 1 0 17 4" fill="none" stroke="#1a2238" stroke-width="4" stroke-linecap="round"/><path d="M5-17l9 5l-4 9" fill="none" stroke="#1a2238" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M0-4c-3-2-7-2-9 0v11c2-2 6-2 9 0c3-2 7-2 9 0V-4c-2-2-6-2-9 0zM0-4v11" fill="#f7f1e1" stroke="#1a2238" stroke-width="2"/>',
+    '<path d="M-21 17V0l10-9l10 9v17z" fill="#f7f1e1" '+S3+'/><path d="M1 17V-3l10-9l10 9v20z" fill="#c98b52" '+S3+'/><rect x="-14" y="6" width="6" height="11" fill="#1a2238"/>',
+    '<path d="M-11 19V-19" stroke="#1a2238" stroke-width="4" stroke-linecap="round"/><path d="M-11-19h24l-6 7l6 7h-24z" fill="#5fe0a0" '+S3+'/><path d="M-20 19h20" stroke="#1a2238" stroke-width="4" stroke-linecap="round"/>'
+  ];
+  function buildMap(){
+    var road='M'+POS.map(function(p){return p[0]+' '+p[1]}).join(' L');
+    var h='<svg viewBox="0 0 1496 188" role="img" aria-label="Mapa da cidade: portão, balcão (comando), cartório (write model), livro (evento), copista (projeção), quadro (read model), relógio (consistência eventual), livro relido (replay), vila vizinha (quando não usar) e mirante (mochila)">'+
+      '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2f6e"/><stop offset="1" stop-color="#2a4a8a"/></linearGradient></defs>'+
+      '<rect width="1496" height="188" fill="url(#sky)"/>';
+    var hs=[[30,40],[260,30],[520,46],[700,28],[980,44],[1200,34],[1380,40]];
+    hs.forEach(function(q){h+='<path d="M'+q[0]+' 188V'+(146-q[1]/3)+'l26-18l26 18V188z" fill="#22396f"/>'});
+    h+='<path d="'+road+'" fill="none" stroke="#0b0f1c" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" opacity=".5"/>';
+    h+='<path d="'+road+'" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="3 14" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>';
+    POS.forEach(function(p,i){
+      h+='<g class="node" data-p="'+i+'" transform="translate('+p[0]+','+p[1]+')">'+
+        '<rect class="tile" x="-28" y="-28" width="56" height="56" rx="14"/>'+ICON[i]+
+        (i>0&&i<9?'<circle class="badge" cx="25" cy="-25" r="12"/><text class="bn" x="25" y="-20" text-anchor="middle">'+i+'</text>':'')+
+        '<text class="pl" y="47" text-anchor="middle">'+MAPN[i][0]+'</text>'+
+        '<text class="cc" y="64" text-anchor="middle">'+MAPN[i][1]+'</text></g>';
+    });
+    h+='<g id="hero"><g id="bob"><rect x="-21" y="-14" width="42" height="28" rx="4" fill="#fff" stroke="#1a2238" stroke-width="3.5"/><path d="M-21-12L0 4L21-12" fill="none" stroke="#1a2238" stroke-width="3.5" stroke-linejoin="round"/><circle cx="0" cy="5" r="5" fill="#e2673b" stroke="#1a2238" stroke-width="2"/></g></g></svg>';
+    document.getElementById('map').innerHTML=h;
+  }
+  function miniIcon(i){return '<svg viewBox="-30 -30 60 60" aria-hidden="true"><rect x="-28" y="-28" width="56" height="56" rx="14" fill="#fff" stroke="#1a2238" stroke-width="3.5"/>'+ICON[i]+'</svg>'}
+
+  /* ---------- Cenas ---------- */
+  function card(r,cls,k,h2,p,src){return '<div class="card r '+(cls||'')+'" data-r="'+r+'"><p class="k">'+k+'</p>'+(h2?'<h2>'+h2+'</h2>':'')+(p?'<p>'+p+'</p>':'')+(src?'<p class="src">Fonte no guia: '+src+'</p>':'')+'</div>'}
+  function hd(label,title){return '<div class="hd"><p class="label">'+label+'</p><p class="title">'+title+'</p></div>'}
+
+  var OPENART='<svg viewBox="0 0 600 440" aria-hidden="true">'+
+    '<rect x="0" y="0" width="600" height="440" rx="22" fill="#24408a"/><circle cx="500" cy="80" r="40" fill="#ffe27a" stroke="#1a2238" stroke-width="5"/>'+
+    '<rect x="0" y="330" width="600" height="110" fill="#3f7a4f"/><path d="M0 330h600" stroke="#1a2238" stroke-width="5"/>'+
+    '<path d="M40 150L160 80L280 150z" fill="#e2673b" stroke="#1a2238" stroke-width="5" stroke-linejoin="round"/><rect x="56" y="150" width="208" height="180" fill="#f7f1e1" stroke="#1a2238" stroke-width="5"/>'+
+    '<path d="M86 170v140M126 170v140M194 170v140M234 170v140" stroke="#1a2238" stroke-width="6"/><rect x="140" y="250" width="40" height="80" fill="#8f5531" stroke="#1a2238" stroke-width="5"/>'+
+    '<rect x="88" y="112" width="144" height="30" rx="6" fill="#1a2238"/><text x="160" y="133" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="18" fill="#ffcf5a">CARTÓRIO</text>'+
+    '<g transform="translate(160,370)"><path d="M0-14C-12-24-36-24-50-18v40c14-6 38-6 50 4c12-10 36-10 50-4v-40c-14-6-38-6-50 4z" fill="#f7f1e1" stroke="#1a2238" stroke-width="5" stroke-linejoin="round"/><path d="M0-14v40M-40-6h30M-40 4h30M10-6h30M10 4h30" stroke="#1a2238" stroke-width="3.5"/></g>'+
+    '<path d="M230 366C300 380 330 300 400 290" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="4 12" stroke-linecap="round"/>'+
+    '<g transform="translate(330,322) rotate(-12)"><rect x="-24" y="-16" width="48" height="32" rx="4" fill="#fff" stroke="#1a2238" stroke-width="4"/><path d="M-24-14L0 4L24-14" fill="none" stroke="#1a2238" stroke-width="4"/><circle cy="6" r="6" fill="#e2673b" stroke="#1a2238" stroke-width="2.5"/></g>'+
+    '<rect x="390" y="180" width="170" height="110" rx="6" fill="#2f6b4f" stroke="#1a2238" stroke-width="5"/><path d="M410 205h110M410 225h130M410 245h90M410 265h120" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M410 290l-10 50M540 290l10 50" stroke="#1a2238" stroke-width="7" stroke-linecap="round"/>'+
+    '<text x="475" y="172" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="17" fill="#fff">QUADRO DA PRAÇA</text>'+
+    '<g transform="translate(590,345)"><use href="#c-lia" x="-80" y="-78" width="70" height="70"/></g>'+
+    '</svg>';
+
+  function buildScenes(){
+    var h='';
+    h+='<div class="scene" id="s-open"><div class="open"><div class="left">'+
+      '<p class="label">Autoestudo · Ponto 06 do LAB-DATA-PLATFORM</p>'+
+      '<p class="big">O livro e o quadro</p>'+
+      '<p class="sub">Desvendando o CQRS (Command Query Responsibility Segregation: separar o modelo que muda dados do modelo que os lê), aplicado à VendaJá.</p>'+
+      '<p class="note">8 paradas, 8 exercícios com explicação. Seu progresso e suas respostas ficam salvos neste navegador.</p>'+
+      '<button class="cta" type="button" id="startbtn">Começar a jornada ▶</button></div>'+OPENART+'</div></div>';
+
+    h+='<div class="scene" id="s-ticket"><div class="ticketw"><div class="left">'+hd('Antes de partir','Seu bilhete de embarque')+
+      '<div class="card r case" data-r="1"><p class="k">O caso desta jornada: VendaJá (fictícia)</p><p>Plataforma de lojas virtuais com muitos lojistas no mesmo sistema (multi-inquilino): comprador, lojista, checkout, gateway de pagamento, webhooks, banco multilojas, painel do lojista, API da plataforma e log de auditoria.</p><p>No LAB-DATA-PLATFORM, a VendaJá copia pedidos, pagamentos e lojas para um <b>banco de análise</b>. O pipeline roda num cluster e é entregue por GitOps. Aqui, o banco de análise faz o papel de <b>modelo de leitura</b>.</p></div></div>'+
+      '<div class="ticket"><p class="th">Bilhete de embarque · CQRS</p><dl>'+
+      '<dt>Quem</dt><dd>Alan, estudando sozinho</dd>'+
+      '<dt>Guia</dt><dd>Lia, a escrivã do cartório</dd>'+
+      '<dt>Rota</dt><dd>balcão → cartório → livro → copista → quadro da praça; depois relógio, livro relido e vila vizinha</dd>'+
+      '<dt>Destino</dt><dd>o mirante: explicar CQRS e aplicá-lo na VendaJá</dd>'+
+      '<dt>Tesouro</dt><dd>uma mochila com 8 ferramentas e as 3 para começar</dd></dl></div></div></div>';
+
+    h+='<div class="scene" id="s-defs">'+hd('Antes de partir: as palavras de que a rota depende','Nove cartões para não se perder na rota')+'<div class="grid g3 defs">'+
+      card(1,'','CQS · Command Query Separation','Separar comando de consulta','Princípio de Bertrand Meyer: um método ou muda o estado (comando) ou devolve um resultado sem efeito colateral (consulta).','A origem')+
+      card(1,'','CQRS · o padrão','Dois modelos onde havia um','Greg Young sobe o CQS para a arquitetura. Na definição curta: “the creation of two objects where there was previously only one”.','A origem')+
+      card(1,'princ','Em uma frase','Um modelo para mudar, outro para ler','E aceitar que o modelo de leitura pode ficar um pouco atrás do de escrita.','Em uma frase')+
+      card(2,'','Comando (command)','Pedido para mudar','Escrito como tarefa de negócio. Pode ser recusado.','Conceitos centrais')+
+      card(2,'','Consulta (query)','Pedido para ler','Nunca altera dados. Devolve dados prontos, sem lógica de domínio.','Conceitos centrais')+
+      card(2,'','Evento','O fato que ficou gravado','O que o write model registra ao aceitar um comando, como <code>ValorSacado</code> no laboratório do guia.','Como funciona')+
+      card(3,'','Write model e read model','Modelo de escrita e de leitura','Escrita: regras e validação, normalizada. Leitura: desnormalizada, pensada para a consulta.','Conceitos centrais')+
+      card(3,'','Projeção','A ponte entre os dois','Código que transforma as mudanças da escrita em linhas do read model.','Conceitos centrais')+
+      card(3,'','Consistência eventual','O atraso aceito','Com bancos separados, o read model pode não mostrar a última mudança por um tempo.','Conceitos centrais')+
+      '</div></div>';
+
+    h+='<div class="scene" id="s-why">'+hd('Antes de partir: por que isso importa','Um modelo para tudo faz tudo mal')+'<div class="grid g4 whyg">'+
+      card(1,'','Martin Fowler','Modelo único, complexo demais','O mesmo modelo para comandos e consultas “leads to a more complex model that does neither well”.','O problema')+
+      card(2,'','Microsoft Azure','Os sintomas','Escrita e leitura divergem, operações disputam locks, consultas ficam complexas e pesam no banco, fica difícil controlar quem escreve o quê.','O problema')+
+      card(2,'','Greg Young','Leitura domina','Em sistemas web, o lado de consulta costuma processar “2 or more orders of magnitude” mais transações.','O problema')+
+      card(3,'case','Na VendaJá','Checkout e relatório no mesmo banco','O checkout grava pedidos e pagamentos no banco multilojas. O painel e o relatório querem tudo somado por loja e por dia. Mesmo banco, mesmo modelo: a consulta pesada disputa com a venda.','Aplicação do “O problema” ao caso')+
+      '</div></div>';
+
+    h+='<div class="scene" id="s-goal">'+hd('Antes de partir: o objetivo e quem vai com você','Aonde esta jornada te leva')+
+      '<p class="goal r" data-r="1">Ao final, você explica o caminho de um comando até a consulta e decide, na VendaJá, onde CQRS ajuda, onde atrapalha e como manter o banco de análise confiável.</p>'+
+      '<div class="grid g3 cast">'+
+      '<div class="card r" data-r="2"><svg viewBox="0 0 100 100" style="background:#7fd3ee"><use href="#c-lia"/></svg><div><p class="k">Guia</p><h2>Lia, a escrivã</h2><p>Faz a pergunta de cada parada e dá nome ao princípio.</p></div></div>'+
+      '<div class="card r" data-r="2"><svg viewBox="0 0 100 100" style="background:#ffc2bc"><use href="#c-atalho"/></svg><div><p class="k" style="color:var(--no)">O tropeço</p><h2>Atalho</h2><p>Conta em primeira pessoa as falhas reais que o guia descreve.</p></div></div>'+
+      '<div class="card r" data-r="2"><svg viewBox="0 0 100 100" style="background:#ffe9a8"><use href="#c-sexta"/></svg><div><p class="k" style="color:var(--accent)">O prazo</p><h2>Sexta-feira</h2><p>Traz a objeção de sempre: “o relatório é sexta”.</p></div></div>'+
+      '</div></div>';
+
+    h+='<div class="scene" id="s-route">'+hd('A rota da jornada','Cada lugar da cidade é uma peça do CQRS')+'<div class="route r" data-r="1">';
+    for(var i=1;i<=9;i++){
+      var d=i<9?STOPS[i-1]:null;
+      h+='<div class="card'+(i===9?' dest':'')+'">'+miniIcon(i)+'<div><h2>'+(i<9?i+'. ':'')+MAPN[i][0]+'</h2><p>'+(d?'Peça do CQRS: '+d.concept:'Destino: a mochila completa e as 3 para começar')+'</p></div></div>';
+    }
+    h+='</div><p class="card" style="flex-direction:row;font-size:19px;padding:10px 16px"><span style="color:var(--accent);font-weight:700;margin-right:8px">Por que esta ordem?</span>O fato anda pela cidade como anda no CQRS: comando → write model → evento → projeção → read model ← consulta. As três últimas paradas existem porque o quadro é cópia do livro.</p></div>';
+
+    STOPS.forEach(function(s,k){
+      var n=k+1;
+      h+='<div class="scene" id="s-p'+n+'"><div class="phase"><div class="ask"><p class="label">Parada '+n+' de 8 · '+s.place+'</p><p class="q">'+s.q+'</p><p class="pc">Peça do CQRS: <b>'+s.concept+'</b></p></div>'+
+        '<div class="grid">'+
+        card(1,'princ','Princípio',s.pr,'','')+
+        card(1,'tool','Vai para a mochila',s.tool,s.tt,s.ts)+
+        card(2,'case','Na VendaJá','',s.vj,s.vjs)+
+        '</div></div></div>';
+    });
+    for(var x=1;x<=8;x++)h+='<div class="scene" id="s-x'+x+'"></div>';
+
+    h+='<div class="scene" id="s-bag">'+hd('Mirante: fim da jornada','A mochila completa do CQRS')+'<div class="bag" id="bag">';
+    STOPS.forEach(function(s,k){
+      h+='<div class="card'+(PICKS[k]?' pick':'')+'"><p class="k">Parada '+(k+1)+' · '+s.place+'</p><h2>'+s.tool+'</h2><p>'+BAGTXT[k]+'</p><p class="pk">'+(PICKS[k]||'')+'</p></div>';
+    });
+    h+='</div><div class="endbar" id="endbar"><div class="sc" id="endscore"></div>'+
+      '<button class="chk sec" type="button" id="restart">Recomeçar a jornada do início</button>'+
+      '<button class="chk" type="button" id="wipe">Apagar respostas e recomeçar</button></div></div>';
+    document.getElementById('scene').innerHTML=h;
+    for(var j=1;j<=8;j++)buildEx('x'+j);
+  }
+
+  /* ---------- Estado salvo ---------- */
+  var S={cur:0,ans:{}};
+  try{var raw=localStorage.getItem(KEY); if(raw){var o=JSON.parse(raw); if(o&&typeof o==='object'){S.cur=+o.cur||0; S.ans=o.ans&&typeof o.ans==='object'?o.ans:{}}}}catch(e){}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+  function score(){var n=0;for(var k in S.ans)if(S.ans[k]&&S.ans[k].first===true)n++;return n}
+  function exBeat(id){for(var i=0;i<B.length;i++)if(B[i].sc===id)return i;return 0}
+
+  /* ---------- Exercícios: montagem e correção ---------- */
+  function esc(s){return String(s)}
+  function exHead(id,x){
+    var n=+id.slice(1), s=STOPS[n-1];
+    var lab={mc:'múltipla escolha',cls:'classificar',ord:'ordenar'}[x.type];
+    return '<div class="xhd"><div class="hd"><p class="label">Exercício da parada '+n+' de 8 · '+s.place+' ('+s.concept+') · '+lab+'</p><p class="q">'+x.q+'</p></div>'+
+      '<button class="redo" type="button" data-redo="'+id+'">Refazer este exercício</button></div>';
+  }
+  function buildEx(id){
+    var x=EX[id], el=document.getElementById('s-'+id), a=S.ans[id];
+    var h=exHead(id,x);
+    if(x.type==='mc'){
+      h+='<div class="opts">'+x.opts.map(function(o,i){return '<button class="opt" type="button" data-i="'+i+'"><i>'+'ABCD'[i]+'</i><span>'+o.t+'</span></button>'}).join('')+'</div><div class="fb" aria-live="polite" data-ph="Escolha uma resposta. A explicação aparece aqui, certa ou errada."></div>';
+      el.innerHTML=h;
+      [].forEach.call(el.querySelectorAll('.opt'),function(b){b.addEventListener('click',function(){answerMC(id,+b.dataset.i)})});
+      if(a&&a.tried&&a.tried.length)showMC(id,a.last);
+    }else if(x.type==='cls'){
+      h+='<div class="crows">'+x.items.map(function(it,i){return '<div class="crow" data-i="'+i+'"><p class="it">'+it.t+'</p><div class="cats" role="group" aria-label="Categoria do item '+(i+1)+'">'+
+        x.cats.map(function(c,j){return '<button class="cat" type="button" aria-pressed="false" data-i="'+i+'" data-c="'+j+'">'+c+'</button>'}).join('')+'</div><p class="why">'+it.fb+'</p></div>'}).join('')+'</div>'+
+        '<div class="xbar"><button class="chk" type="button" data-chk="1" disabled>Conferir a classificação</button><span class="hint"></span><div class="fb" aria-live="polite" style="display:none"></div></div>';
+      el.innerHTML=h;
+      [].forEach.call(el.querySelectorAll('.cat'),function(b){b.addEventListener('click',function(){pickCls(id,+b.dataset.i,+b.dataset.c)})});
+      el.querySelector('[data-chk]').addEventListener('click',function(){checkCls(id)});
+      showCls(id);
+    }else{
+      h+='<div class="ordw"><div class="ordl">'+x.show.map(function(ix){return '<button class="oit" type="button" data-ix="'+ix+'"><i>?</i><span>'+x.items[ix]+'</span></button>'}).join('')+'</div>'+
+        '<div class="ordr"><div class="xbar"><button class="chk" type="button" data-chk="1" disabled>Conferir a ordem</button><button class="chk sec" type="button" data-clr="1">Limpar a ordem</button></div>'+
+        '<div class="fb" aria-live="polite" data-ph="Toque nos cinco passos na ordem e depois em Conferir a ordem. A explicação aparece aqui."></div></div></div>';
+      el.innerHTML=h;
+      [].forEach.call(el.querySelectorAll('.oit'),function(b){b.addEventListener('click',function(){pickOrd(id,+b.dataset.ix)})});
+      el.querySelector('[data-chk]').addEventListener('click',function(){checkOrd(id)});
+      el.querySelector('[data-clr]').addEventListener('click',function(){S.ans[id]=S.ans[id]||{};S.ans[id].seq=[];S.ans[id].checked=false;save();showOrd(id)});
+      showOrd(id);
+    }
+    el.querySelector('[data-redo]').addEventListener('click',function(){delete S.ans[id];save();buildEx(id);updHud()});
+  }
+  function srcLine(x){return '<span class="src">Fonte no guia: '+x.src+'</span>'}
+  function answerMC(id,i){
+    var x=EX[id], a=S.ans[id]||(S.ans[id]={tried:[]});
+    if(a.tried.indexOf(i)<0)a.tried.push(i);
+    if(a.first===undefined)a.first=!!x.opts[i].ok;
+    if(x.opts[i].ok)a.done=true;
+    a.last=i; save(); showMC(id,i); updHud();
+    fx(x.opts[i].ok?'ok':'no');
+  }
+  function showMC(id,i){
+    var x=EX[id], a=S.ans[id], el=document.getElementById('s-'+id);
+    [].forEach.call(el.querySelectorAll('.opt'),function(b){var k=+b.dataset.i; b.classList.toggle('ok',a.tried.indexOf(k)>=0&&!!x.opts[k].ok); b.classList.toggle('no',a.tried.indexOf(k)>=0&&!x.opts[k].ok)});
+    var o=x.opts[i], fb=el.querySelector('.fb');
+    fb.className='fb '+(o.ok?'ok':'no');
+    fb.innerHTML='<b class="v">'+(o.ok?'Certo.':'Ainda não.')+'</b>'+o.fb+(o.ok?'':' Tente outra opção.')+srcLine(x);
+  }
+  function pickCls(id,i,c){var a=S.ans[id]||(S.ans[id]={pick:{}});a.pick=a.pick||{};a.pick[i]=c;a.checked=false;save();showCls(id)}
+  function checkCls(id){
+    var x=EX[id], a=S.ans[id], all=x.items.every(function(it,i){return a.pick[i]===it.c});
+    a.checked=true; if(a.first===undefined)a.first=all; if(all)a.done=true; save(); showCls(id); updHud(); fx(all?'ok':'no');
+  }
+  function showCls(id){
+    var x=EX[id], a=S.ans[id]||{pick:{}}, el=document.getElementById('s-'+id), pick=a.pick||{}, n=0;
+    [].forEach.call(el.querySelectorAll('.crow'),function(r){var i=+r.dataset.i;
+      [].forEach.call(r.querySelectorAll('.cat'),function(b){b.setAttribute('aria-pressed',String(pick[i]===+b.dataset.c))});
+      if(pick[i]!==undefined)n++;
+      r.classList.toggle('ok',!!a.checked&&pick[i]===x.items[i].c); r.classList.toggle('no',!!a.checked&&pick[i]!==x.items[i].c)});
+    el.querySelector('[data-chk]').disabled=n<x.items.length;
+    el.querySelector('.hint').textContent=n<x.items.length?'Faltam '+(x.items.length-n)+' itens para classificar.':'';
+    var fb=el.querySelector('.fb');
+    if(a.checked){var all=x.items.every(function(it,i){return pick[i]===it.c});
+      fb.style.display='block'; fb.className='fb '+(all?'ok':'no');
+      fb.innerHTML='<b class="v">'+(all?'Certo, tudo no lugar.':'Ainda não.')+'</b>'+(all?'':'Leia o porquê em cada item marcado de vermelho e troque a categoria.')+srcLine(x);
+    }else{fb.style.display='none'}
+  }
+  function pickOrd(id,ix){
+    var a=S.ans[id]||(S.ans[id]={seq:[]}); a.seq=a.seq||[];
+    var p=a.seq.indexOf(ix); if(p>=0)a.seq.splice(p,1); else a.seq.push(ix);
+    a.checked=false; save(); showOrd(id);
+  }
+  function checkOrd(id){
+    var x=EX[id], a=S.ans[id], ok=a.seq.every(function(v,i){return v===i});
+    a.checked=true; if(a.first===undefined)a.first=ok; if(ok)a.done=true; save(); showOrd(id); updHud(); fx(ok?'ok':'no');
+  }
+  function showOrd(id){
+    var x=EX[id], a=S.ans[id]||{seq:[]}, el=document.getElementById('s-'+id), seq=a.seq||[];
+    [].forEach.call(el.querySelectorAll('.oit'),function(b){var ix=+b.dataset.ix, p=seq.indexOf(ix);
+      b.classList.toggle('set',p>=0); b.querySelector('i').textContent=p>=0?String(p+1):'?';
+      b.classList.toggle('ok',!!a.checked&&p===ix); b.classList.toggle('no',!!a.checked&&p!==ix)});
+    el.querySelector('[data-chk]').disabled=seq.length<x.items.length;
+    var fb=el.querySelector('.fb');
+    if(a.checked){var ok=seq.every(function(v,i){return v===i});
+      fb.className='fb '+(ok?'ok':'no');
+      fb.innerHTML='<b class="v">'+(ok?'Certo.':'Ainda não.')+'</b>'+(ok?x.okfb:x.nofb+'<ol>'+x.items.map(function(t){return '<li>'+t+'</li>'}).join('')+'</ol>')+srcLine(x);
+    }else{fb.className='fb';fb.innerHTML=seq.length?'':'';if(!seq.length)fb.innerHTML=''}
+  }
+
+  /* ---------- Render ---------- */
+  var cur=0, lastBag=0, lastScore=-1, prevB=null;
+  var stage=document.getElementById('stage'), dlg=document.getElementById('dlg');
+  function q(s,c){return [].slice.call((c||document).querySelectorAll(s))}
+  function updHud(){
+    var sc=score(), e=document.getElementById('scorestat');
+    document.getElementById('h-score').textContent=sc;
+    if(lastScore>=0&&sc>lastScore){e.classList.remove('bump');void e.offsetWidth;e.classList.add('bump')}
+    lastScore=sc;
+    var es=document.getElementById('endscore');
+    if(es){
+      var miss=[];for(var n=1;n<=8;n++){var a=S.ans['x'+n];if(!a||a.first!==true)miss.push(n)}
+      es.innerHTML='Você acertou de primeira <b>'+sc+' de 8</b> exercícios.'+(miss.length?'<br>Rever o exercício da parada:<span class="redolist">'+miss.map(function(n){return '<button type="button" data-go="'+n+'" title="Abrir o exercício da parada '+n+' ('+STOPS[n-1].concept+')">'+n+' · '+STOPS[n-1].place+'</button>'}).join('')+'</span>':' Todos de primeira.');
+      q('[data-go]',es).forEach(function(b){b.addEventListener('click',function(){go(exBeat('x'+b.dataset.go))})});
+    }
+  }
+  function render(){
+    var b=B[cur], st=b.st, bag=b.bag||0;
+    stage.classList.toggle('wide',!!WIDE[b.sc]);
+    document.getElementById('hero').style.transform='translate('+POS[st][0]+'px,'+(POS[st][1]-46)+'px)';
+    q('#map .node').forEach(function(n){var p=+n.dataset.p; n.classList.toggle('cur',p===st); n.classList.toggle('done',p<st)});
+    q('.scene').forEach(function(s){s.classList.toggle('on',s.id==='s-'+b.sc)});
+    q('#s-'+b.sc+' .r').forEach(function(e){e.classList.toggle('on',+e.dataset.r<=b.rev)});
+    document.getElementById('bag').classList.toggle('picked',!!b.pick);
+    document.getElementById('endbar').classList.toggle('show',!!b.end);
+    document.getElementById('where').textContent=st===0?'Antes de partir':st===9?'Mirante: mochila completa':'Parada '+st+' de 8: '+STOPS[st-1].place+' ('+STOPS[st-1].concept+')';
+    dlg.className=b.who;
+    document.getElementById('faceuse').setAttribute('href','#c-'+b.who);
+    var f=document.getElementById('face'); f.classList.remove('pop'); void f.getBoundingClientRect(); f.classList.add('pop');
+    if(b.who==='atalho'){void dlg.offsetWidth; dlg.classList.add('shake')}
+    if(b.who==='sexta'){void dlg.offsetWidth; dlg.classList.add('stomp')}
+    document.getElementById('who').textContent=WHO[b.who];
+    document.getElementById('say').textContent=b.t;
+    document.getElementById('bprev').disabled=cur===0;
+    document.getElementById('bnext').disabled=cur===B.length-1;
+    document.getElementById('pos').textContent='passo '+(cur+1)+' de '+B.length;
+    document.getElementById('h-bag').textContent=bag;
+    var bs=document.getElementById('bagstat');
+    if(bag>lastBag){bs.classList.remove('bump'); void bs.offsetWidth; bs.classList.add('bump')}
+    lastBag=bag;
+    updHud();
+    sfx(b);
+    S.cur=cur; save();
+    if(location.hash!=='#'+cur)history.replaceState(null,'',location.pathname+location.search+'#'+cur);
+  }
+  function go(n){if(n>=0&&n<B.length){cur=n;render()}}
+  function next(){go(cur+1)}
+  function prev(){go(cur-1)}
+
+  /* ---------- Som (Web Audio, sintetizado; desligado até o primeiro toque) ---------- */
+  var AC=null, master=null, muted=false;
+  function audioOn(){
+    if(AC){if(AC.state==='suspended')AC.resume().then(showSnd);return}
+    var C=window.AudioContext||window.webkitAudioContext; if(!C)return;
+    try{AC=new C()}catch(e){return}
+    master=AC.createGain(); master.gain.value=muted?0:1; master.connect(AC.destination);
+    AC.onstatechange=showSnd; showSnd();
+  }
+  function showSnd(){var e=document.getElementById('snd'), run=AC&&AC.state==='running';
+    e.textContent=!run?'♪ Som desligado: toque ou M':(muted?'♪ Som desligado (M liga)':'♪ Som ligado (M desliga)');
+    e.classList.toggle('on',!!run&&!muted)}
+  function toggleMute(){if(!AC){audioOn();return} if(AC.state!=='running'){AC.resume().then(showSnd);muted=false;master.gain.value=1;return}
+    muted=!muted; master.gain.setTargetAtTime(muted?0:1,AC.currentTime,0.05); showSnd()}
+  function noiseBuf(sec){var n=Math.floor(AC.sampleRate*sec), b=AC.createBuffer(1,n,AC.sampleRate), d=b.getChannelData(0), last=0;
+    for(var i=0;i<n;i++){var w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=last*3.5} return b}
+  function tone(t,f,d,v,type){var o=AC.createOscillator(), g=AC.createGain(); o.type=type||'triangle'; o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(v,t+0.012); g.gain.exponentialRampToValueAtTime(0.0001,t+d); o.connect(g); g.connect(master); o.start(t); o.stop(t+d+0.02)}
+  function bell(t,f){[1,2.76,5.4].forEach(function(m,i){var o=AC.createOscillator(), g=AC.createGain(); o.type='sine'; o.frequency.value=f*m;
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.1/(i+1),t+0.01); g.gain.exponentialRampToValueAtTime(0.0005,t+1.8/(i+1));
+    o.connect(g); g.connect(master); o.start(t); o.stop(t+2)})}
+  function step(t){var s=AC.createBufferSource(); s.buffer=noiseBuf(0.09); var lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=900;
+    var g=AC.createGain(); g.gain.setValueAtTime(0.5,t); g.gain.exponentialRampToValueAtTime(0.0001,t+0.08); s.connect(lp); lp.connect(g); g.connect(master); s.start(t); s.stop(t+0.1)}
+  function thunk(t){var o=AC.createOscillator(), g=AC.createGain(); o.type='sine'; o.frequency.setValueAtTime(190,t); o.frequency.exponentialRampToValueAtTime(70,t+0.16);
+    g.gain.setValueAtTime(0.22,t); g.gain.exponentialRampToValueAtTime(0.0005,t+0.22); o.connect(g); g.connect(master); o.start(t); o.stop(t+0.25)}
+  function pop(t){tone(t,740,0.09,0.1); tone(t+0.055,1110,0.11,0.08)}
+  function attn(t){tone(t,392,0.18,0.1); tone(t+0.13,587,0.26,0.1)}
+  function chime(t){[523,659,784,1047].forEach(function(f,i){tone(t+i*0.1,f,0.4,0.11,'sine')})}
+  function buzz(t){tone(t,220,0.14,0.08,'square'); tone(t+0.16,196,0.2,0.08,'square')}
+  function snicker(t){for(var i=0;i<4;i++){var f0=300-i*20; tone(t+i*0.13,f0,0.1,0.07,'sawtooth')}}
+  function grumble(t){var o=AC.createOscillator(), g=AC.createGain(), lp=AC.createBiquadFilter(); o.type='sawtooth'; lp.type='lowpass'; lp.frequency.value=600;
+    o.frequency.setValueAtTime(120,t); o.frequency.linearRampToValueAtTime(160,t+0.25); o.frequency.linearRampToValueAtTime(90,t+0.6);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.22,t+0.05); g.gain.setValueAtTime(0.22,t+0.45); g.gain.exponentialRampToValueAtTime(0.0001,t+0.65);
+    o.connect(lp); lp.connect(g); g.connect(master); o.start(t); o.stop(t+0.7); thunk(t+0.1); thunk(t+0.3)}
+  function fx(kind){if(!AC||AC.state!=='running')return; var t=AC.currentTime+0.02; if(kind==='ok')chime(t); else buzz(t)}
+  function sfx(b){
+    var p=prevB||{}; prevB=b;
+    if(!AC||AC.state!=='running')return;
+    var t=AC.currentTime+0.02;
+    if(b.who==='atalho')snicker(t+0.05);
+    if(b.who==='sexta')grumble(t+0.05);
+    if(b.st!==p.st&&p.st!==undefined){for(var i=0;i<5;i++)step(t+i*0.22); bell(t+1.15,b.st===9?784:660)}
+    else if(b.pick&&!p.pick)chime(t);
+    else if(b.end)bell(t,784);
+    else if((b.bag||0)>(p.bag||0)){thunk(t); tone(t+0.05,660,0.12,0.06)}
+    else if(b.sc!==p.sc)attn(t);
+    else if(b.rev>(p.rev||0))pop(t);
+  }
+
+  /* ---------- Entrada ---------- */
+  buildMap(); buildScenes();
+  document.getElementById('startbtn').addEventListener('click',function(){audioOn();next()});
+  document.getElementById('restart').addEventListener('click',function(){go(0)});
+  document.getElementById('wipe').addEventListener('click',function(){
+    if(!confirm('Apagar todas as respostas salvas deste jogo e voltar ao início?'))return;
+    S.ans={}; save(); for(var j=1;j<=8;j++)buildEx('x'+j); lastScore=-1; go(0)});
+  document.getElementById('snd').addEventListener('click',function(e){e.stopPropagation();toggleMute()});
+  document.getElementById('bnext').addEventListener('click',next);
+  document.getElementById('bprev').addEventListener('click',prev);
+  addEventListener('pointerdown',function(){audioOn()},true);
+  addEventListener('keydown',function(e){
+    var k=e.key.toLowerCase(), tg=e.target&&e.target.tagName;
+    if(k==='m'){toggleMute();return}
+    audioOn();
+    if((k==='enter'||k===' ')&&tg==='BUTTON')return;
+    if(['arrowright','pagedown',' ','enter'].indexOf(k)>=0){e.preventDefault();next()}
+    else if(['arrowleft','pageup'].indexOf(k)>=0){e.preventDefault();prev()}
+    else if(k==='home'){go(0)}
+    else if(/^[1-4]$/.test(k)&&/^x\d$/.test(B[cur].sc)&&EX[B[cur].sc].type==='mc'){var x=EX[B[cur].sc], i=+k-1; if(i<x.opts.length)answerMC(B[cur].sc,i)}
+  });
+  addEventListener('hashchange',function(){var h=parseInt(location.hash.slice(1),10); if(h>=0&&h<B.length&&h!==cur)go(h)});
+
+  var h=parseInt(location.hash.replace('#',''),10);
+  cur=(h>=0&&h<B.length)?h:(S.cur>=0&&S.cur<B.length?S.cur:0);
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Piloto automático: GitOps na VendaJá (jogo de autoestudo do ponto 05)</title>
+<style>
+/* Fonte: Atkinson Hyperlegible se estiver instalada; nada é baixado da internet. */
+@font-face{font-family:"Atkinson Hyperlegible";font-weight:400;src:local("Atkinson Hyperlegible"),local("AtkinsonHyperlegible-Regular"),local("Atkinson Hyperlegible Next")}
+@font-face{font-family:"Atkinson Hyperlegible";font-weight:700;src:local("Atkinson Hyperlegible Bold"),local("AtkinsonHyperlegible-Bold"),local("Atkinson Hyperlegible Next Bold")}
+:root{
+  --bg:#141a2e; --surface:#1f2742; --line:#38446b; --fg:#f4f6fd; --dim:#c3cbe4;
+  --accent:#ffcf5a; --ok:#5fe0a0; --ok-soft:#173a2c; --no:#ff8f85; --no-soft:#44222a;
+  --ink:#1a2238; --edge:#0b0f1c; --blue:#cfd8ff;
+  --f-body:"Atkinson Hyperlegible","Atkinson Hyperlegible Next",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"Atkinson Hyperlegible Mono","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#0b0f1c;color:var(--fg);font-family:var(--f-body)}
+button{font:inherit;color:inherit;cursor:pointer}
+code{font-family:var(--f-mono);font-size:.9em;background:#0e1430;color:var(--accent);border-radius:6px;padding:1px 7px;white-space:nowrap}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:var(--bg);transform-origin:0 0;overflow:hidden}
+button:focus-visible,a:focus-visible{outline:4px solid #fff;outline-offset:3px}
+
+/* Barra superior */
+#hud{position:absolute;left:48px;right:48px;top:14px;height:52px;display:flex;align-items:center;gap:14px;z-index:30}
+.mission{font-size:18px;font-weight:700;color:var(--dim);white-space:nowrap}
+.mission b{color:var(--accent)}
+.where{font-size:19px;font-weight:700;color:var(--ink);background:var(--blue);border:3px solid var(--edge);border-radius:12px;box-shadow:0 4px 0 var(--edge);padding:5px 14px;white-space:nowrap}
+.sp{flex:1}
+.snd{font-family:var(--f-mono);font-size:15px;color:var(--dim);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:7px 12px;white-space:nowrap}
+.snd.on{color:var(--ok);border-color:var(--ok)}
+.stat{font-size:17px;font-weight:700;color:var(--ink);background:var(--accent);border:3px solid var(--edge);border-radius:12px;box-shadow:0 4px 0 var(--edge);padding:5px 14px;white-space:nowrap}
+.stat b{font-size:21px}
+#scorestat{background:var(--ok)}
+.stat.bump{animation:bump .45s ease}
+@keyframes bump{50%{transform:scale(1.14)}}
+
+/* Mapa da viagem */
+#map{position:absolute;left:48px;right:48px;top:76px;height:164px;border:4px solid var(--edge);border-radius:18px;box-shadow:0 6px 0 var(--edge);overflow:hidden;background:#13245a}
+#map svg{width:100%;height:100%;display:block}
+#map .road{fill:none;stroke:#ffe9a8;stroke-width:6;stroke-dasharray:3 16;stroke-linecap:round;opacity:.8;animation:march 1.4s linear infinite}
+@keyframes march{to{stroke-dashoffset:-19}}
+#map .node circle{fill:#fff;stroke:var(--ink);stroke-width:3.5}
+#map .node .num{font-family:var(--f-body);font-size:21px;font-weight:700;fill:var(--ink)}
+#map .pl{font-family:var(--f-body);font-size:19px;font-weight:700;fill:#fff;paint-order:stroke;stroke:var(--ink);stroke-width:5px;stroke-linejoin:round}
+#map .node.cur circle{fill:var(--accent)}
+#map .node.cur .pl{fill:var(--accent)}
+#map .node.done circle{fill:var(--ok)}
+#map .st{animation:twinkle 3.5s ease-in-out infinite}
+#map .mw{fill:none;stroke:#2f4c9a;stroke-width:3;stroke-linecap:round;animation:mdrift 6s ease-in-out infinite alternate}
+@keyframes mdrift{from{transform:translateX(-12px)}to{transform:translateX(12px)}}
+#hero{transition:transform 1.4s cubic-bezier(.45,0,.25,1)}
+#bob{animation:bob 2.6s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-4px) rotate(2deg)}}
+@keyframes twinkle{0%,100%{opacity:.9}50%{opacity:.25}}
+
+/* Cena principal */
+#scene{position:absolute;left:48px;right:48px;top:252px;height:458px;background:var(--surface);border:4px solid var(--edge);border-radius:18px;box-shadow:0 6px 0 var(--edge);padding:22px 30px;overflow:hidden}
+.scene{display:none;height:100%;flex-direction:column;justify-content:center;gap:14px}
+.scene.on{display:flex}
+.r{opacity:0;transform:translateY(8px);transition:opacity .35s ease,transform .35s ease}
+.r.on{opacity:1;transform:none}
+svg .r{transform:none}
+.r:not(.on){pointer-events:none}
+.label{font-family:var(--f-mono);font-size:16px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:700}
+.title{font-size:48px;font-weight:700;line-height:1.08;letter-spacing:-.01em}
+.note{font-size:21px;color:var(--dim);line-height:1.35}
+.note b{color:var(--fg)}
+
+/* Bilhete de embarque */
+.invite{display:grid;grid-template-columns:1fr 520px;gap:40px;align-items:center;height:100%}
+.invite .left{display:flex;flex-direction:column;gap:16px}
+.ticket{background:var(--bg);border:3px dashed var(--accent);border-radius:16px;padding:18px 24px;transform:rotate(1.5deg)}
+.ticket .th{font-family:var(--f-mono);font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:700;border-bottom:2px dashed var(--line);padding-bottom:8px;margin-bottom:12px}
+.ticket dl{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;align-items:baseline}
+.ticket dt{font-family:var(--f-mono);font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.ticket dd{font-size:21px;font-weight:700;line-height:1.25}
+
+/* Cartões */
+.cards{display:grid;gap:14px}
+.t1{grid-template-columns:1fr} .t2{grid-template-columns:repeat(2,1fr)} .t3{grid-template-columns:repeat(3,1fr)} .t4{grid-template-columns:repeat(4,1fr)}
+.card{background:#141a36;border:3px solid #5a6aa0;border-radius:14px;padding:14px 18px;display:flex;flex-direction:column;gap:7px}
+.card .k{font-family:var(--f-mono);font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--ok);font-weight:700}
+.card h2{font-size:24px;font-weight:700;line-height:1.15}
+.card p{font-size:18px;color:var(--dim);line-height:1.32}
+.card.yaml pre{font-family:var(--f-mono);font-size:17px;line-height:1.4;color:#e8ecf8;white-space:pre}
+.card.yaml pre b{color:var(--accent)}
+
+/* Porto */
+.phase{display:grid;grid-template-columns:430px 1fr;gap:28px;height:100%}
+.ask{display:flex;flex-direction:column;gap:10px;justify-content:center;border-right:3px solid var(--line);padding-right:24px}
+.ask .fig{width:58px;height:58px;flex:none}
+.askhd{display:flex;gap:14px;align-items:center}
+.pk{font-family:var(--f-mono);font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--ok);font-weight:700;line-height:1.35}
+.q{font-size:30px;font-weight:700;line-height:1.15}
+.pq{font-size:18px;color:var(--fg);line-height:1.3}
+.pq i{display:block;font-size:15px;color:var(--dim);margin-top:4px}
+.do{font-size:16px;color:var(--accent);line-height:1.3;border-top:2px dashed var(--line);padding-top:8px}
+.side{display:flex;flex-direction:column;gap:14px;justify-content:center;min-width:0}
+.case{display:flex;align-items:center;gap:18px;background:var(--accent);color:var(--ink);border:3px solid var(--edge);border-radius:14px;box-shadow:0 5px 0 var(--edge);padding:12px 20px}
+.case span{flex:none;font-family:var(--f-mono);font-size:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;border-right:3px solid var(--ink);padding-right:18px}
+.case b{font-size:20px;line-height:1.28}
+.case code{background:var(--ink);color:var(--accent)}
+
+/* Caso VendaJá */
+svg.dia{width:100%;flex:1;min-height:0}
+.dia text{font-family:var(--f-body);fill:var(--fg)}
+.dia .n{font-size:22px;font-weight:700}
+.dia .s{font-size:17px;fill:var(--dim)}
+.dia .m{font-family:var(--f-mono);font-size:15px;fill:var(--accent);font-weight:700;letter-spacing:.06em}
+
+/* Elenco */
+.cast{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.who{background:var(--bg);border:3px solid var(--line);border-radius:16px;padding:16px 18px;display:flex;gap:16px;align-items:center}
+.who svg{flex:none;width:112px;height:112px;border-radius:50%;border:4px solid var(--edge);background:#2a3f8a}
+.who.ata svg{background:#5a2530} .who.prz svg{background:#5a4416}
+.who b{display:block;font-size:24px;line-height:1.15}
+.who .k{display:block;font-family:var(--f-mono);font-size:13px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--blue);margin:2px 0 6px}
+.who.ata .k{color:var(--no)} .who.prz .k{color:var(--accent)}
+.who p{font-size:17px;color:var(--dim);line-height:1.3}
+
+/* Rota */
+.route{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.stop{background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:12px 16px;display:flex;flex-direction:column;gap:6px}
+.stop i{font-style:normal;width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--ink);border:3px solid var(--edge);display:grid;place-items:center;font-weight:700;font-size:20px}
+.stop b{font-size:22px;line-height:1.15}
+.stop p{font-size:17px;color:var(--dim);line-height:1.3}
+.stop em{font-style:normal;font-family:var(--f-mono);font-size:14px;color:var(--ok);font-weight:700}
+.anat{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:19px;font-weight:700}
+.anat span{background:var(--bg);border:3px solid var(--line);border-radius:10px;padding:7px 14px}
+.anat i{font-style:normal;color:var(--dim)}
+
+/* Exercícios */
+.exh{display:flex;flex-direction:column;gap:4px}
+.exq{font-size:28px;font-weight:700;line-height:1.18}
+.exq code{font-size:.82em}
+.opt{font-size:18px;font-weight:700;color:var(--ink);background:var(--blue);border:3px solid var(--edge);border-radius:12px;box-shadow:0 4px 0 var(--edge);padding:9px 12px;text-align:left;line-height:1.25}
+.opt:hover{filter:brightness(1.06)} .opt:active{transform:translateY(3px);box-shadow:0 1px 0 var(--edge)}
+.opt code{background:var(--ink);color:var(--accent)}
+.opt.right{background:var(--ok)} .opt.wrong{background:var(--no)}
+.cls{display:grid;grid-template-columns:1fr 190px 190px;gap:6px 12px;align-items:center}
+.cls .it{font-size:20px;font-weight:700;line-height:1.25}
+.cls .opt{text-align:center}
+.cls .fb{grid-column:1/-1;font-size:17px;color:var(--dim);min-height:24px;line-height:1.3;margin-bottom:6px}
+.fb b,.fbbox b.v{margin-right:6px}
+.fb.right b,.fbbox.right b.v{color:var(--ok)} .fb.wrong b,.fbbox.wrong b.v{color:var(--no)}
+.mc{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mc .opt{min-height:74px;display:flex;gap:12px;align-items:center}
+.mc .opt i{flex:none;width:34px;height:34px;border-radius:50%;background:#fff;border:3px solid var(--edge);display:grid;place-items:center;font-style:normal;font-size:17px}
+.fbbox{background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:10px 18px;font-size:18px;line-height:1.35;min-height:82px;color:var(--fg)}
+.fbbox.right{border-color:var(--ok)} .fbbox.wrong{border-color:var(--no)}
+.fbbox .hint{color:var(--dim)}
+.ord{display:grid;grid-template-columns:1fr 1fr;gap:24px;flex:1;min-height:0}
+.ord h3{font-family:var(--f-mono);font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+.pool,.slots,.key{display:flex;flex-direction:column;gap:7px}
+.pool .opt.used{opacity:.3;pointer-events:none}
+.slot{display:flex;gap:10px;align-items:center;border:3px dashed var(--line);border-radius:12px;padding:6px 12px;min-height:50px;font-size:18px;font-weight:700;line-height:1.25}
+.slot i,.key i{flex:none;font-style:normal;width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--ink);display:grid;place-items:center;font-size:16px;font-weight:700}
+.slot.right{border-style:solid;border-color:var(--ok);background:var(--ok-soft)} .slot.wrong{border-style:solid;border-color:var(--no);background:var(--no-soft)}
+.key{display:none} .ord.done .key{display:flex} .ord.done .pool{display:none}
+.key li{list-style:none;display:flex;gap:10px;align-items:flex-start}
+.key b{display:block;font-size:17px;line-height:1.2} .key span{display:block;font-size:16px;color:var(--dim);line-height:1.25}
+.ordbar{display:flex;align-items:center;gap:14px}
+.ordbar .verdict{font-size:19px;font-weight:700}
+.ordbar .verdict.right{color:var(--ok)} .ordbar .verdict.wrong{color:var(--no)}
+.redo{font-size:16px;font-weight:700;color:var(--ink);background:var(--blue);border:3px solid var(--edge);border-radius:10px;box-shadow:0 3px 0 var(--edge);padding:4px 12px}
+.exsave{font-family:var(--f-mono);font-size:13px;color:var(--dim);letter-spacing:.04em}
+
+/* Mochila */
+.bag{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.bag .col{background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.bag .ph{font-family:var(--f-mono);font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:700}
+.bag .qq{font-size:16px;color:var(--ok);font-weight:700;line-height:1.25;margin-bottom:4px}
+.bag ul{display:flex;flex-direction:column;gap:6px}
+.bag li{list-style:none;position:relative;font-size:17px;font-weight:700;line-height:1.25;padding:6px 10px;border-radius:9px;border:2px solid #4a5680;transition:all .35s ease}
+.bag.picked li.pick{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);padding-left:46px}
+.bag.picked li.pick::before{content:attr(data-n);position:absolute;left:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:50%;background:var(--ok);color:var(--ink);display:grid;place-items:center;font-size:17px}
+.bag.picked li:not(.pick){opacity:.45}
+.bagfoot{display:flex;gap:16px;align-items:center;min-height:52px}
+#s-bag{gap:10px}
+.bagfoot .score{font-size:20px;font-weight:700;white-space:nowrap}
+.bagfoot .score b{color:var(--ok)}
+.three{font-size:18px;line-height:1.35;color:var(--fg);opacity:0;transition:opacity .4s}
+.bag.picked ~ .bagfoot .three{opacity:1}
+.three b{color:var(--ok)}
+.baghd{display:flex;align-items:center;gap:16px}
+.endbtns{display:none;gap:10px}
+.endbtns.show{display:flex}
+.endbtns button{font-size:17px;font-weight:700;color:var(--ink);background:var(--blue);border:3px solid var(--edge);border-radius:12px;box-shadow:0 4px 0 var(--edge);padding:8px 14px;white-space:nowrap}
+.endbtns button.main{background:var(--accent)}
+.endbtns kbd{font-family:var(--f-mono);font-size:14px;border:2px solid var(--ink);border-radius:6px;padding:0 6px;margin-right:6px}
+
+/* Caixa de diálogo e navegação */
+#dlg{position:absolute;left:48px;right:48px;bottom:18px;height:164px;z-index:30;display:flex;align-items:center;gap:24px;padding:0 24px 0 20px;border:4px solid var(--edge);border-radius:20px;box-shadow:0 6px 0 var(--edge);background:#26315a}
+#dlg.ata{background:#4a2530} #dlg.prz{background:#4a3a1c}
+#face{width:124px;height:124px;flex:none;border-radius:50%;border:4px solid var(--edge);background:#2a3f8a}
+#dlg.ata #face{background:#5a2530} #dlg.prz #face{background:#5a4416}
+#face.pop{animation:pop .3s ease}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+#txt{flex:1;min-width:0}
+#who{font-family:var(--f-mono);font-size:16px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--blue);margin-bottom:6px}
+#dlg.ata #who{color:var(--no)} #dlg.prz #who{color:var(--accent)}
+#say{font-size:32px;font-weight:700;line-height:1.2;text-wrap:balance}
+#dlg.ata #say,#dlg.prz #say{font-style:italic}
+#nav{flex:none;display:flex;flex-direction:column;gap:8px;align-items:stretch}
+#nav button{font-size:20px;font-weight:700;color:var(--ink);background:var(--accent);border:4px solid var(--edge);border-radius:14px;box-shadow:0 5px 0 var(--edge);padding:8px 18px;white-space:nowrap}
+#nav #bprev{background:var(--blue);font-size:17px;padding:6px 14px}
+#nav button:active{transform:translateY(4px);box-shadow:0 1px 0 var(--edge)}
+#nav button:disabled{opacity:.35;cursor:default}
+#nav .pos{font-family:var(--f-mono);font-size:13px;color:var(--dim);text-align:center}
+#dlg.shake{animation:shake .8s cubic-bezier(.36,.07,.19,.97)}
+@keyframes shake{0%,100%{transform:translate(0,0)}15%{transform:translate(-9px,3px)}30%{transform:translate(10px,-4px)}45%{transform:translate(-8px,2px)}60%{transform:translate(7px,3px)}75%{transform:translate(-4px,-2px)}}
+#dlg.stomp{animation:stomp .8s cubic-bezier(.3,.7,.4,1)}
+@keyframes stomp{0%,100%{transform:translateY(0)}14%{transform:translateY(-20px)}28%{transform:translateY(5px)}42%{transform:translateY(-12px)}56%{transform:translateY(3px)}}
+
+/* Telas cheias: definições, por que importa, objetivo, travessia */
+.ov{position:absolute;inset:0;z-index:20;overflow:hidden;background:linear-gradient(#070b24 0%,#121d52 55%,#2b3a86 100%);opacity:0;pointer-events:none;transition:opacity .45s ease}
+.ov.on{opacity:1;pointer-events:auto}
+.star{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;animation:twinkle 3.5s ease-in-out infinite}
+.ov .hd{position:absolute;left:64px;top:84px;right:64px}
+.ov .hd .label{color:var(--blue)}
+.big{color:#fff;font-size:54px;font-weight:700;line-height:1.08;margin-top:6px;text-shadow:4px 0 var(--ink),-4px 0 var(--ink),0 4px var(--ink),0 -4px var(--ink),3px 3px var(--ink),-3px 3px var(--ink),3px -3px var(--ink),-3px -3px var(--ink),0 8px 0 var(--ink)}
+.dp{opacity:0;transform:translateY(20px);transition:opacity .35s ease,transform .35s cubic-bezier(.2,.8,.2,1)}
+.dp.on{opacity:1;transform:none}
+.tiles{position:absolute;left:64px;right:64px;top:236px;display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+.tile{background:#fff;color:var(--ink);border:5px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--edge);padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px;min-height:430px}
+.tile svg{width:84px;height:84px}
+.tile b{font-size:25px;line-height:1.1}
+.tile small{font-family:var(--f-mono);font-size:14px;color:#3d4fc4;font-weight:700}
+.tile p{font-size:18px;line-height:1.32;color:#2a3352}
+.tile em{margin-top:auto;font-style:normal;font-size:17px;font-weight:700;color:#1d6b46;border-top:3px dashed #c9cfe3;padding-top:8px;line-height:1.3}
+.probs{position:absolute;left:64px;right:64px;top:236px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.prob{background:#fff;color:var(--ink);border:5px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--edge);padding:16px 20px;display:flex;flex-direction:column;gap:8px;min-height:300px}
+.prob i{font-style:normal;width:48px;height:48px;border-radius:50%;background:var(--no);border:4px solid var(--ink);display:grid;place-items:center;font-size:24px;font-weight:700}
+.prob b{font-size:27px;line-height:1.12}
+.prob p{font-size:19px;line-height:1.35;color:#2a3352}
+.prob em{margin-top:auto;font-style:normal;font-family:var(--f-mono);font-size:14px;font-weight:700;color:#9a2a2a;letter-spacing:.04em}
+.answer{position:absolute;left:64px;right:64px;top:574px;background:var(--ok);color:var(--ink);border:5px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--edge);padding:12px 22px;font-size:22px;font-weight:700;line-height:1.3}
+#goal .compass{position:absolute;left:90px;top:200px;width:400px;height:400px;filter:drop-shadow(0 10px 0 var(--ink))}
+#goal.on .needle{animation:needle 3s cubic-bezier(.3,.6,.3,1) .2s both}
+#goal .needle{transform-origin:200px 200px}
+@keyframes needle{0%{transform:rotate(-260deg)}55%{transform:rotate(26deg)}72%{transform:rotate(-14deg)}86%{transform:rotate(6deg)}100%{transform:rotate(0)}}
+#goal .hd{left:560px}
+.obj{position:absolute;left:560px;right:64px;top:300px;background:var(--accent);color:var(--ink);border:5px solid var(--ink);border-radius:20px;box-shadow:0 8px 0 var(--ink);padding:28px 34px}
+.obj .k{font-family:var(--f-mono);font-size:17px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;margin-bottom:10px}
+.obj p:not(.k){font-size:40px;font-weight:700;line-height:1.18}
+.obj u{text-decoration-thickness:4px;text-underline-offset:6px}
+/* travessia */
+.wl{position:absolute;left:-400px;width:3200px}
+.wl path{stroke:var(--ink);stroke-width:4}
+.w1{bottom:330px;height:90px;animation:drift 10s linear infinite;z-index:1} .w1 path{fill:#2a55a6}
+.w2{bottom:250px;height:110px;animation:drift 7s linear infinite reverse;z-index:3} .w2 path{fill:#1d3f8a}
+.w3{bottom:160px;height:120px;animation:drift 5s linear infinite;z-index:4} .w3 path{fill:#132c6a}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(-200px)}}
+#sail .hd{top:90px;left:80px;z-index:5}
+#sail .big{font-size:88px}
+.pill{display:inline-block;margin-top:20px;background:var(--accent);color:var(--ink);border:5px solid var(--ink);border-radius:18px;box-shadow:0 7px 0 var(--ink);padding:10px 26px;font-size:36px;font-weight:700;opacity:0}
+#sail.on .pill{animation:fadein .5s ease 1.2s forwards}
+@keyframes fadein{to{opacity:1}}
+#sail .bigs{position:absolute;left:0;bottom:250px;width:470px;z-index:2;transform:translateX(-600px)}
+#sail.on .bigs{animation:cross 3s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes cross{from{transform:translateX(-600px)}to{transform:translateX(330px)}}
+#sail .bigs svg,#arrival .ship svg{width:100%;display:block;animation:sway 3.4s ease-in-out infinite;transform-origin:50% 90%}
+@keyframes sway{0%,100%{transform:rotate(-1.6deg) translateY(0)}50%{transform:rotate(1.6deg) translateY(-8px)}}
+#sail .dock{position:absolute;right:70px;bottom:250px;width:420px;z-index:2;transform:translateX(600px)}
+#sail.on .dock{animation:dockin 2.4s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes dockin{to{transform:none}}
+.moon{position:absolute;right:90px;top:84px;width:110px;height:110px;border-radius:50%;background:#f6efcf;border:5px solid var(--ink);box-shadow:inset -24px -12px 0 #d9cfa4,0 0 0 24px rgba(246,239,207,.12)}
+
+/* Capa */
+#arrival{position:absolute;inset:0;z-index:50;overflow:hidden;background:linear-gradient(#070b24 0%,#121d52 48%,#2b3a86 78%,#4a4f9c 100%);opacity:0;pointer-events:none;transition:opacity .6s ease}
+#arrival.on{opacity:1;pointer-events:auto}
+#arrival .wl.w1{bottom:200px} #arrival .wl.w2{bottom:110px} #arrival .wl.w3{bottom:-10px}
+#arrival .ship{position:absolute;left:880px;bottom:170px;width:620px;z-index:2}
+#arrival .cap{position:absolute;left:80px;top:90px;z-index:5;width:760px}
+#arrival .cap .label{color:var(--blue);font-size:18px}
+#arrival .cap .big{font-size:86px;margin-top:10px}
+#arrival .cap .sub{font-size:28px;font-weight:700;color:#fff;margin-top:18px;line-height:1.25}
+#arrival .cta{position:absolute;left:80px;top:470px;z-index:6;background:var(--accent);color:var(--ink);border:5px solid var(--ink);border-radius:18px;box-shadow:0 7px 0 var(--ink);padding:14px 32px;font-size:32px;font-weight:700}
+#arrival .cta:active{transform:translateY(5px);box-shadow:0 2px 0 var(--ink)}
+#arrival .keys{position:absolute;left:80px;top:574px;z-index:6;font-size:19px;color:#fff;line-height:1.5;background:rgba(7,11,36,.7);border-radius:12px;padding:8px 14px}
+
+/* Celular em pé */
+#rotate{display:none;position:fixed;inset:0;z-index:999;background:#0b1030;color:#f4f6fd;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;padding:24px;font-family:var(--f-body)}
+#rotate svg{width:140px;height:140px}
+#rotate .ph{transform-origin:100px 100px;animation:turnphone 2.4s ease-in-out infinite}
+@keyframes turnphone{0%,25%{transform:rotate(0)}55%,85%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+#rotate b{font-size:26px;line-height:1.2}
+#rotate span{font-size:17px;color:#cfd8ff;max-width:320px;line-height:1.4}
+@media (orientation:portrait) and (max-width:900px){#rotate{display:flex}}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+  #sail .bigs{transform:translateX(330px)} #sail .dock{transform:none} .pill{opacity:1}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="c-gui" viewBox="0 0 100 100">
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M12 104c0-24 16-37 38-37s38 13 38 37z" fill="#4f63e6"/><path d="M50 67c22 0 38 13 38 37H62c2-14-2-28-12-37z" fill="#3d4fc4"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M39 69l11 15l11-15l-4-7H43z" fill="#fff"/><circle cx="50" cy="92" r="2.6" fill="#f2c14b" stroke="#1a2238" stroke-width="1.4"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M25 52c-7-27 8-40 25-40s32 13 25 40c0 5-2 13-6 15H31c-4-2-6-10-6-15z" fill="#3b2a55"/>
+<ellipse stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" cx="50" cy="47" rx="19" ry="21" fill="#ecb58a"/>
+<path d="M31 44c2-11 10-15 19-15s17 4 19 15c-6-6-12-8-19-8s-13 2-19 8z" fill="#3b2a55"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M27 28c6-17 40-17 46 0l-1 8H28z" fill="#f6f8fd"/><path d="M62 17c6 3 9 6 11 11l-1 8h-8z" fill="#d7dcec"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M21 37c17-8 41-8 58 0c-5 6-53 6-58 0z" fill="#27335f"/><circle cx="50" cy="26" r="4.6" fill="#f2c14b" stroke="#1a2238" stroke-width="1.8"/>
+<ellipse cx="42" cy="49" rx="3.2" ry="4.2" fill="#1a2238"><animate attributeName="ry" values="4.2;4.2;0.5;4.2;4.2;0.5;4.2;0.5;4.2;4.2" keyTimes="0;.38;.40;.42;.74;.76;.78;.80;.82;1" dur="6s" repeatCount="indefinite"/></ellipse><circle cx="43.2" cy="47.4" r="1.1" fill="#fff"><animate attributeName="opacity" values="1;1;0;1;1;0;1;0;1;1" keyTimes="0;.38;.40;.42;.74;.76;.78;.80;.82;1" dur="6s" repeatCount="indefinite"/></circle><ellipse cx="58" cy="49" rx="3.2" ry="4.2" fill="#1a2238"><animate attributeName="ry" values="4.2;4.2;0.5;4.2;4.2;0.5;4.2;0.5;4.2;4.2" keyTimes="0;.38;.40;.42;.74;.76;.78;.80;.82;1" dur="6s" repeatCount="indefinite"/></ellipse><circle cx="59.2" cy="47.4" r="1.1" fill="#fff"><animate attributeName="opacity" values="1;1;0;1;1;0;1;0;1;1" keyTimes="0;.38;.40;.42;.74;.76;.78;.80;.82;1" dur="6s" repeatCount="indefinite"/></circle>
+<path d="M43 57q7 6 14 0" fill="none" stroke="#1a2238" stroke-width="2.4" stroke-linecap="round"><animate attributeName="d" values="M43 57q7 6 14 0;M43 57q7 6 14 0;M40 55q10 12 20 0;M40 55q10 12 20 0;M43 57q7 6 14 0;M43 57q7 6 14 0" keyTimes="0;.08;.14;.32;.38;1" dur="6s" repeatCount="indefinite"/></path></symbol>
+<symbol id="c-ata" viewBox="0 0 100 100">
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M12 104c0-24 16-36 38-36s38 12 38 36z" fill="#f6f8fd"/><path d="M17 86h66M14 96h72M24 76h52" stroke="#d9463e" stroke-width="5"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M12 104c0-24 16-36 38-36s38 12 38 36z" fill="none"/>
+<ellipse stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" cx="50" cy="47" rx="20" ry="22" fill="#d9a074"/><path d="M32 54c2 10 9 15 18 15s16-5 18-15c-4 6-10 8-18 8s-14-2-18-8z" fill="#8a5a3c" opacity=".55"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M28 38c1-17 11-25 22-25s21 8 22 25c-15-6-29-6-44 0z" fill="#d9463e"/><path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M71 34l14-5l-4 12z" fill="#d9463e"/>
+<circle cx="40" cy="24" r="2" fill="#fff"/><circle cx="52" cy="20" r="2" fill="#fff"/><circle cx="62" cy="27" r="2" fill="#fff"/>
+<path d="M29 37l42 12" stroke="#1a2238" stroke-width="2.6"/><ellipse cx="60" cy="48" rx="7" ry="6.5" fill="#1a2238"/>
+<ellipse cx="41" cy="48" rx="3.2" ry="4.2" fill="#1a2238"/><circle cx="42.2" cy="46.4" r="1.1" fill="#fff"/><path d="M34 41l12 2" stroke="#1a2238" stroke-width="3" stroke-linecap="round"/>
+<path d="M40 58q10 8 21-1l-2 5q-8 5-17 1z" fill="#fff" stroke="#1a2238" stroke-width="1.8" stroke-linejoin="round"/><rect x="50" y="59.5" width="4" height="4.5" fill="#f2c14b" stroke="#1a2238" stroke-width="1"/></symbol>
+<symbol id="c-prz" viewBox="0 0 100 100">
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M36 80v12M64 80v12"/><path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M27 94c0-5 12-5 12 0zM61 94c0-5 12-5 12 0z" fill="#7a4a1c"/>
+<rect stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" x="15" y="18" width="70" height="66" rx="10" fill="#f8cb5c"/><path d="M60 38h25v36c0 6-4 10-10 10H60z" fill="#e9b540"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="M15 28a10 10 0 0 1 10-10h50a10 10 0 0 1 10 10v10H15z" fill="#e2673b"/>
+<rect stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" x="30" y="9" width="8" height="18" rx="4" fill="#f6f8fd"/><rect stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" x="62" y="9" width="8" height="18" rx="4" fill="#f6f8fd"/>
+<text x="50" y="34" text-anchor="middle" font-family="Atkinson Hyperlegible,sans-serif" font-weight="700" font-size="11" fill="#fff">SEXTA</text>
+<ellipse cx="39" cy="57" rx="5" ry="6" fill="#fff" stroke="#1a2238" stroke-width="2"/><ellipse cx="61" cy="57" rx="5" ry="6" fill="#fff" stroke="#1a2238" stroke-width="2"/><circle cx="40" cy="58" r="2.6" fill="#1a2238"/><circle cx="60" cy="58" r="2.6" fill="#1a2238"/>
+<path d="M30 47l14 5M70 47l-14 5" stroke="#1a2238" stroke-width="3" stroke-linecap="round"/><path d="M41 73q9-6 18 0" stroke="#1a2238" stroke-width="3" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="c-ship" viewBox="0 0 400 300">
+<path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M370 176l28-22"/>
+<g stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="#b9814f"><rect x="114" y="58" width="9" height="134"/><rect x="196" y="24" width="9" height="168"/><rect x="278" y="54" width="9" height="138"/></g>
+<path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M150 46q52 8 100 0q16 48 0 98q-48-8-100 0q-14-50 0-98z" fill="#fdfdff"/><path d="M146 112q54-8 108 0q2 16-4 32q-48-8-100 0q-4-16-4-32z" fill="#dfe5f4"/>
+<path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M150 46q52 8 100 0q16 48 0 98q-48-8-100 0q-14-50 0-98z" fill="none"/>
+<path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M72 80q38 6 76 0q12 34 0 70q-38-6-76 0q-10-36 0-70z" fill="#fdfdff"/><path d="M68 126q42-6 84 0q0 12-4 24q-38-6-76 0q-4-12-4-24z" fill="#dfe5f4"/><path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M72 80q38 6 76 0q12 34 0 70q-38-6-76 0q-10-36 0-70z" fill="none"/>
+<path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M254 76q36 6 70 0q12 34 0 70q-34-6-70 0q-10-36 0-70z" fill="#fdfdff"/><path d="M250 122q38-6 78 0q0 12-4 24q-34-6-70 0q-4-12-4-24z" fill="#dfe5f4"/><path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M254 76q36 6 70 0q12 34 0 70q-34-6-70 0q-10-36 0-70z" fill="none"/>
+<path d="M200 66l22 7v16c0 16-11 26-22 31c-11-5-22-15-22-31V73z" fill="#45c486" stroke="#1a2238" stroke-width="3.5" stroke-linejoin="round"/><path d="M190 90l8 8l14-16" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M200 24h40l-12 10l12 10h-40z" fill="#4f63e6"/><path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M118 58h26l-8 7l8 7h-26z" fill="#4f63e6"/><path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M282 54h26l-8 7l8 7h-26z" fill="#4f63e6"/>
+<use href="#c-gui" x="326" y="126" width="56" height="56"/>
+<path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M24 150h78v40H24z" fill="#8f5531"/><rect x="36" y="160" width="14" height="14" rx="2" fill="#ffd978" stroke="#1a2238" stroke-width="3"/><rect x="68" y="160" width="14" height="14" rx="2" fill="#ffd978" stroke="#1a2238" stroke-width="3"/>
+<path d="M24 190H352l28-24c0 52-22 96-60 104H96C56 270 30 232 24 190z" fill="#b06e42"/><path d="M40 232c10 22 30 38 56 38h224c20-4 36-18 46-38z" fill="#8f5531"/>
+<path d="M24 190H352l28-24l-4 26l-22 16H30z" fill="#d79a63"/>
+<path d="M34 222h330M48 246h296" stroke="#1a2238" stroke-width="2.5" opacity=".45"/>
+<path stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" d="M24 190H352l28-24c0 52-22 96-60 104H96C56 270 30 232 24 190z" fill="none"/>
+<g fill="#ffd978" stroke="#1a2238" stroke-width="3"><circle cx="110" cy="228" r="9"/><circle cx="160" cy="228" r="9"/><circle cx="210" cy="228" r="9"/><circle cx="260" cy="228" r="9"/><circle cx="310" cy="228" r="9"/></g></symbol>
+<symbol id="i-carta" viewBox="0 0 100 100"><rect x="14" y="12" width="72" height="76" rx="6" fill="#f7f1e1" stroke="#1a2238" stroke-width="4"/><path d="M28 72q12-22 22-10t22-26" fill="none" stroke="#3d4fc4" stroke-width="4" stroke-dasharray="5 6" stroke-linecap="round"/><path d="M66 24l10 10M76 24l-10 10" stroke="#d9463e" stroke-width="5" stroke-linecap="round"/><circle cx="28" cy="72" r="6" fill="#45c486" stroke="#1a2238" stroke-width="3"/></symbol>
+<symbol id="i-arquivo" viewBox="0 0 100 100"><rect x="22" y="10" width="56" height="34" rx="3" fill="#f7f1e1" stroke="#1a2238" stroke-width="4"/><path d="M30 21h20M30 31h16" stroke="#1a2238" stroke-width="3" stroke-linecap="round"/><circle cx="64" cy="27" r="9" fill="none" stroke="#d9463e" stroke-width="4"/><path d="M60 27l3 3l5-6" fill="none" stroke="#d9463e" stroke-width="3" stroke-linecap="round"/><rect x="12" y="42" width="76" height="46" rx="6" fill="#b06e42" stroke="#1a2238" stroke-width="4"/><rect x="38" y="56" width="24" height="10" rx="3" fill="#ffcf5a" stroke="#1a2238" stroke-width="3"/></symbol>
+<symbol id="i-piloto" viewBox="0 0 100 100"><path d="M50 28V16" stroke="#1a2238" stroke-width="4"/><circle cx="50" cy="13" r="6" fill="#ffcf5a" stroke="#1a2238" stroke-width="3"/><rect x="20" y="28" width="60" height="46" rx="13" fill="#7fd3ee" stroke="#1a2238" stroke-width="4"/><circle cx="39" cy="48" r="6" fill="#1a2238"/><circle cx="61" cy="48" r="6" fill="#1a2238"/><path d="M40 63h20" stroke="#1a2238" stroke-width="4" stroke-linecap="round"/><path d="M20 51h-9M80 51h9" stroke="#1a2238" stroke-width="5" stroke-linecap="round"/><rect x="33" y="76" width="34" height="13" rx="4" fill="#566079" stroke="#1a2238" stroke-width="4"/></symbol>
+<symbol id="i-leme" viewBox="0 0 100 100"><path d="M50 6v88M6 50h88M19 19l62 62M81 19L19 81" stroke="#1a2238" stroke-width="11" stroke-linecap="round"/><path d="M50 6v88M6 50h88M19 19l62 62M81 19L19 81" stroke="#b9814f" stroke-width="6" stroke-linecap="round"/><circle cx="50" cy="50" r="30" fill="none" stroke="#1a2238" stroke-width="13"/><circle cx="50" cy="50" r="30" fill="none" stroke="#d79a63" stroke-width="7"/><circle cx="50" cy="50" r="10" fill="#ffcf5a" stroke="#1a2238" stroke-width="4"/></symbol>
+<symbol id="i-corrente" viewBox="0 0 100 100"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M8 30q14-12 28 0t28 0q8-6 18-4" stroke="#1a2238" stroke-width="11"/><path d="M8 30q14-12 28 0t28 0q8-6 18-4" stroke="#7fd3ee" stroke-width="6"/><path d="M8 56q14-12 28 0t28 0q8-6 18-4" stroke="#1a2238" stroke-width="11"/><path d="M8 56q14-12 28 0t28 0q8-6 18-4" stroke="#7fd3ee" stroke-width="6"/><path d="M8 82q14-12 28 0t28 0q8-6 18-4" stroke="#1a2238" stroke-width="11"/><path d="M8 82q14-12 28 0t28 0q8-6 18-4" stroke="#7fd3ee" stroke-width="6"/><path d="M80 16l12 10l-14 6M80 42l12 10l-14 6M80 68l12 10l-14 6" stroke="#ffcf5a" stroke-width="5"/></g></symbol>
+<symbol id="i-navio" viewBox="0 0 100 100"><use href="#c-ship" x="0" y="14" width="100" height="75"/></symbol>
+<symbol id="i-farol" viewBox="0 0 100 100"><path d="M36 92l8-64h12l8 64z" fill="#f6f8fd" stroke="#1a2238" stroke-width="4" stroke-linejoin="round"/><path d="M40 60h20l2 14H38z" fill="#e2673b"/><path d="M36 92l8-64h12l8 64z" fill="none" stroke="#1a2238" stroke-width="4" stroke-linejoin="round"/><rect x="40" y="14" width="20" height="14" rx="3" fill="#ffcf5a" stroke="#1a2238" stroke-width="4"/><path d="M38 14l12-10l12 10z" fill="#e2673b" stroke="#1a2238" stroke-width="4" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<div id="rotate" role="status"><svg viewBox="0 0 200 200" aria-hidden="true"><g class="ph"><rect x="62" y="24" width="76" height="152" rx="14" fill="#ffcf5a" stroke="#1a2238" stroke-width="7"/><rect x="72" y="40" width="56" height="110" rx="4" fill="#1b2f6e"/><circle cx="100" cy="163" r="6" fill="#1a2238"/></g></svg><b>Vire o celular para a horizontal</b><span>O jogo de GitOps foi feito para a tela deitada.</span></div>
+
+<div id="stage">
+<script>
+/* Ajusta o palco de 1600 por 900 à tela assim que ele existe. */
+(function(){var s=document.getElementById('stage');
+ function f(){var k=Math.min(innerWidth/1600,innerHeight/900);s.style.transform='scale('+k+') translate(-50%,-50%)'}
+ f();addEventListener('resize',f);addEventListener('orientationchange',function(){setTimeout(f,250)});
+ if(window.visualViewport)visualViewport.addEventListener('resize',f);})();
+</script>
+
+  <!-- Capa -->
+  <div id="arrival" class="sky">
+    <div class="moon"></div>
+    <div class="cap">
+      <p class="label">Jogo de autoestudo · Ponto 05 do laboratório de plataforma de dados</p>
+      <p class="big">Piloto automático</p>
+      <p class="sub">GitOps na VendaJá: os quatro princípios, do commit ao cluster</p>
+    </div>
+    <button class="cta" type="button" id="start"><span aria-hidden="true">▶</span> Começar o estudo</button>
+    <p class="keys">Setas do teclado ou botões Anterior e Próximo para andar.<br>Tecla M liga e desliga o som. Seu progresso fica salvo neste navegador.</p>
+    <div class="ship"><svg viewBox="0 0 400 300"><use href="#c-ship"/></svg></div>
+    <svg class="wl w1" viewBox="0 0 3200 110" preserveAspectRatio="none"><path/></svg>
+    <svg class="wl w2" viewBox="0 0 3200 110" preserveAspectRatio="none"><path/></svg>
+    <svg class="wl w3" viewBox="0 0 3200 110" preserveAspectRatio="none"><path/></svg>
+  </div>
+
+  <!-- Definições -->
+  <div id="defn" class="ov sky">
+    <div class="hd"><p class="label">Antes de partir · definições</p><p class="big">Cinco palavras de que a rota depende</p></div>
+    <div class="tiles">
+      <div class="tile dp" data-o="1"><svg><use href="#i-carta"/></svg><b>Estado desejado</b><small>desired state</small><p>Tudo o que basta para recriar o sistema, escrito em arquivos versionados. Não inclui o conteúdo do banco.</p><em>No navio: a carta náutica.</em></div>
+      <div class="tile dp" data-o="2"><svg><use href="#i-navio"/></svg><b>Estado real</b><small>live state</small><p>O que está rodando agora no cluster: os pods e recursos que existem de fato.</p><em>No navio: onde o navio está.</em></div>
+      <div class="tile dp" data-o="3"><svg><use href="#i-corrente"/></svg><b>Desvio</b><small>drift</small><p>Quando o estado real se afastou, ou está se afastando, do estado desejado.</p><em>No navio: a corrente que tira o navio do rumo.</em></div>
+      <div class="tile dp" data-o="4"><svg><use href="#i-leme"/></svg><b>Reconciliação</b><small>reconciliation</small><p>O processo de fazer o estado real bater com o desejado. Dispara sempre que há diferença.</p><em>No navio: corrigir o leme.</em></div>
+      <div class="tile dp" data-o="5"><svg><use href="#i-piloto"/></svg><b>Agente GitOps</b><small>Argo CD ou Flux</small><p>Programa que roda dentro do cluster, busca o estado desejado no Git e faz a reconciliação.</p><em>No navio: o piloto automático.</em></div>
+    </div>
+  </div>
+
+  <!-- Por que importa -->
+  <div id="why" class="ov sky">
+    <div class="hd"><p class="label">Antes de partir · por que isso importa · sem GitOps, o CI roda kubectl apply no cluster</p><p class="big">Três problemas do deploy sem GitOps</p></div>
+    <div class="probs">
+      <div class="prob dp" data-o="1"><i>1</i><b>O cluster muda sem ninguém saber</b><p>Alguém roda <code>kubectl edit</code> às 2h para apagar um incêndio, e a mudança nunca volta para o repositório. O Git deixa de descrever o que está rodando.</p><em>Quem conta: o Atalho</em></div>
+      <div class="prob dp" data-o="2"><i>2</i><b>A automação só age quando alguém dispara</b><p>O pipeline de integração contínua (CI) roda quando há commit. Se o cluster se afasta por outro motivo, nada percebe nem corrige.</p><em>Quem conta: a Iara</em></div>
+      <div class="prob dp" data-o="3"><i>3</i><b>Quem faz o deploy precisa de credencial do cluster</b><p>O CI, que já executa código de terceiros (dependências, scripts de build), passa a guardar credencial de escrita no cluster de produção.</p><em>Quem conta: o Atalho</em></div>
+    </div>
+    <p class="answer dp" data-o="3">O GitOps responde aos três: o Git descreve tudo, o agente compara o tempo todo, e quem tem acesso ao cluster é só o agente, que já está dentro dele.</p>
+  </div>
+
+  <!-- Objetivo -->
+  <div id="goal" class="ov sky">
+    <svg class="compass" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="186" fill="#ffcf5a" stroke="#1a2238" stroke-width="6"/><circle cx="200" cy="200" r="156" fill="#f7f1e1" stroke="#1a2238" stroke-width="6"/><g font-family="Atkinson Hyperlegible Mono,monospace" font-weight="700" font-size="40" text-anchor="middle" fill="#1a2238"><text x="200" y="118" fill="#d9463e">N</text><text x="200" y="312">S</text><text x="302" y="214">L</text><text x="98" y="214">O</text></g><g class="needle"><path d="M200 130L222 200H178z" fill="#d9463e" stroke="#1a2238" stroke-width="6" stroke-linejoin="round"/><path d="M200 270L178 200h44z" fill="#f6f8fd" stroke="#1a2238" stroke-width="6" stroke-linejoin="round"/></g><circle cx="200" cy="200" r="14" fill="#ffcf5a" stroke="#1a2238" stroke-width="6"/></svg>
+    <div class="hd"><p class="label">Antes de partir · o norte</p><p class="big">O que este estudo precisa te dar?</p></div>
+    <div class="obj dp" data-o="1"><p class="k">Objetivo em uma frase</p><p>Ao final, <u>explicar os quatro princípios do GitOps</u> e saber entregar o pipeline de dados da VendaJá por eles.</p></div>
+  </div>
+
+  <!-- Travessia entre portos -->
+  <div id="sail" class="ov sky">
+    <div class="moon"></div>
+    <div class="hd"><p class="label" id="saillab">Porto 1 de 4</p><p class="big" id="sailname">Declarativo</p><p class="pill" id="sailpr">Escreva o destino, não as manobras</p></div>
+    <div class="dock"><svg viewBox="0 0 520 360"><ellipse cx="260" cy="300" rx="246" ry="46" fill="#f3d79a" stroke="#1a2238" stroke-width="5"/><path d="M60 292c14-64 100-96 200-96s186 32 200 96c-120 26-280 26-400 0z" fill="#58b368" stroke="#1a2238" stroke-width="5"/><use id="sailfig" href="#i-carta" x="290" y="70" width="190" height="190"/><path d="M150 286V150" stroke="#7a4a1c" stroke-width="12" stroke-linecap="round"/><circle cx="150" cy="126" r="46" fill="#ffcf5a" stroke="#1a2238" stroke-width="5"/><text id="sailnum" x="150" y="146" text-anchor="middle" style="font-family:var(--f-body);font-size:56px;font-weight:700;fill:#1a2238">1</text></svg></div>
+    <div class="bigs"><svg viewBox="0 0 400 300"><use href="#c-ship"/></svg></div>
+    <svg class="wl w1" viewBox="0 0 3200 110" preserveAspectRatio="none"><path/></svg>
+    <svg class="wl w2" viewBox="0 0 3200 110" preserveAspectRatio="none"><path/></svg>
+    <svg class="wl w3" viewBox="0 0 3200 110" preserveAspectRatio="none"><path/></svg>
+  </div>
+
+  <div id="hud">
+    <span class="mission"><b>Piloto automático</b> · GitOps na VendaJá</span>
+    <span class="where" id="where">Antes de partir</span>
+    <span class="sp"></span>
+    <button class="snd" id="snd" type="button" title="Tecla M liga ou desliga o som">♪ Ligar o som</button>
+    <span class="stat" id="scorestat">Exercícios certos <b id="h-score">0</b> de 4</span>
+    <span class="stat" id="bagstat">Mochila <b id="h-bag">0</b> de 8</span>
+  </div>
+
+  <div id="map">
+    <svg viewBox="0 0 1496 156" role="img" aria-label="Mapa da viagem: do cais aos portos Declarativo, Versionado, Puxado e Reconciliado, até o destino Synced">
+      <g id="mstars"></g>
+      <path class="mw" d="M120 140q20-8 40 0t40 0M500 30q20-8 40 0t40 0M760 140q20-8 40 0t40 0M1300 140q20-8 40 0t40 0"/>
+      <path class="road" d="M70 96Q200 30 330 70Q465 130 600 100Q735 30 870 70Q1005 130 1140 100Q1275 30 1410 74"/>
+      <use href="#i-carta" x="378" y="12" width="40" height="40"/>
+      <use href="#i-arquivo" x="648" y="40" width="40" height="40"/>
+      <use href="#i-piloto" x="918" y="12" width="40" height="40"/>
+      <use href="#i-corrente" x="1188" y="40" width="44" height="44"/>
+      <use href="#i-farol" x="1438" y="20" width="44" height="60"/>
+      <g class="node" data-p="0"><circle cx="70" cy="96" r="20"/><text class="num" x="70" y="103" text-anchor="middle">⚓</text><text class="pl" x="70" y="142" text-anchor="middle">Cais</text></g>
+      <g class="node" data-p="1"><circle cx="330" cy="70" r="20"/><text class="num" x="330" y="77" text-anchor="middle">1</text><text class="pl" x="330" y="116" text-anchor="middle">Declarativo</text></g>
+      <g class="node" data-p="2"><circle cx="600" cy="100" r="20"/><text class="num" x="600" y="107" text-anchor="middle">2</text><text class="pl" x="600" y="146" text-anchor="middle">Versionado</text></g>
+      <g class="node" data-p="3"><circle cx="870" cy="70" r="20"/><text class="num" x="870" y="77" text-anchor="middle">3</text><text class="pl" x="870" y="116" text-anchor="middle">Puxado</text></g>
+      <g class="node" data-p="4"><circle cx="1140" cy="100" r="20"/><text class="num" x="1140" y="107" text-anchor="middle">4</text><text class="pl" x="1140" y="146" text-anchor="middle">Reconciliado</text></g>
+      <g class="node" data-p="5"><circle cx="1410" cy="74" r="20"/><text class="num" x="1410" y="81" text-anchor="middle">★</text><text class="pl" x="1400" y="120" text-anchor="middle">Destino: Synced</text></g>
+      <g id="hero"><g id="bob"><use href="#c-ship" x="-46" y="-66" width="92" height="69"/></g></g>
+    </svg>
+  </div>
+
+  <div id="scene">
+
+    <div class="scene" id="s-intro"><div class="invite">
+      <div class="left">
+        <p class="label">Jogo de autoestudo · Ponto 05 · GitOps</p>
+        <p class="title">Piloto automático: GitOps na VendaJá</p>
+        <p class="note"><b>GitOps</b> é operar um sistema descrevendo o estado desejado dele em arquivos versionados (normalmente no Git) e deixar um agente, dentro do ambiente, puxar essa descrição e corrigir sem parar qualquer diferença entre o que está escrito e o que está rodando.</p>
+      </div>
+      <div class="ticket">
+        <p class="th">Bilhete de embarque</p>
+        <dl>
+          <dt>Quem</dt><dd>Você, estudando sozinho</dd>
+          <dt>Guia</dt><dd>Iara, a navegadora</dd>
+          <dt>Rota</dt><dd>4 portos, um por princípio do OpenGitOps (o grupo que padroniza o termo)</dd>
+          <dt>Destino</dt><dd>Synced: o cluster igual ao que está no Git</dd>
+          <dt>Tesouro</dt><dd>Explicar GitOps e entregar o pipeline da VendaJá por ele</dd>
+        </dl>
+      </div>
+    </div></div>
+
+    <div class="scene" id="s-case">
+      <p class="label">Nosso caso em todos os portos · VendaJá, plataforma fictícia de lojas virtuais</p>
+      <svg class="dia" viewBox="0 0 1440 330" aria-label="Diagrama do pipeline de dados da VendaJá">
+        <defs><marker id="arg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5fe0a0"/></marker><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ffcf5a"/></marker></defs>
+        <g class="r" data-r="1">
+          <rect x="10" y="170" width="330" height="130" rx="16" fill="#141a36" stroke="#5a6aa0" stroke-width="3"/>
+          <text class="n" x="175" y="215" text-anchor="middle">Banco multilojas</text>
+          <text class="s" x="175" y="245" text-anchor="middle">pedidos · pagamentos · lojas</text>
+          <text class="m" x="175" y="278" text-anchor="middle">ORIGEM</text>
+          <rect x="1100" y="170" width="330" height="130" rx="16" fill="#141a36" stroke="#5a6aa0" stroke-width="3"/>
+          <text class="n" x="1265" y="215" text-anchor="middle">Banco de análise</text>
+          <text class="s" x="1265" y="245" text-anchor="middle">o modelo de leitura (ponto 06)</text>
+          <text class="m" x="1265" y="278" text-anchor="middle">DESTINO</text>
+          <path d="M345 235H515" stroke="#ffcf5a" stroke-width="5" marker-end="url(#ar)"/>
+          <path d="M925 235H1095" stroke="#ffcf5a" stroke-width="5" marker-end="url(#ar)"/>
+        </g>
+        <g class="r" data-r="2">
+          <rect x="460" y="140" width="520" height="180" rx="18" fill="none" stroke="#7fd3ee" stroke-width="3" stroke-dasharray="10 8"/>
+          <text class="m" x="480" y="166" style="fill:#7fd3ee">CLUSTER KUBERNETES · NAMESPACE pipeline-dados</text>
+          <rect x="525" y="185" width="390" height="100" rx="14" fill="#ffcf5a" stroke="#0b0f1c" stroke-width="4"/>
+          <text class="n" x="720" y="228" text-anchor="middle" style="fill:#1a2238">CronJob extrai-vendas</text>
+          <text class="s" x="720" y="258" text-anchor="middle" style="fill:#1a2238">copia a cada 5 minutos</text>
+        </g>
+        <g class="r" data-r="3">
+          <rect x="460" y="6" width="520" height="86" rx="14" fill="#173a2c" stroke="#5fe0a0" stroke-width="3"/>
+          <text class="n" x="720" y="42" text-anchor="middle">Repositório Git de manifestos</text>
+          <text class="s" x="720" y="72" text-anchor="middle" style="fill:#c9f7dd">cronjob.yaml: agenda, imagem, parâmetros</text>
+          <path d="M720 136V100" stroke="#5fe0a0" stroke-width="5" marker-end="url(#arg)"/>
+          <text class="s" x="740" y="124" style="fill:#5fe0a0;font-weight:700">o agente no cluster puxa</text>
+          <text class="s" x="1265" y="140" text-anchor="middle" style="fill:#ff8f85;font-weight:700">as tabelas carregadas</text>
+          <text class="s" x="1265" y="162" text-anchor="middle" style="fill:#ff8f85;font-weight:700">não vão para o Git</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="scene" id="s-cast">
+      <p class="label">Quem você vai encontrar no caminho</p>
+      <div class="cast">
+        <div class="who"><svg viewBox="0 0 100 100"><use href="#c-gui"/></svg><div><b>Iara, a navegadora</b><span class="k">Guia</span><p>Faz a pergunta de cada porto e diz o princípio.</p></div></div>
+        <div class="who ata"><svg viewBox="0 0 100 100"><use href="#c-ata"/></svg><div><b>Atalho</b><span class="k">Antagonista</span><p>Conta, em primeira pessoa, os atalhos que o guia do ponto 05 manda evitar.</p></div></div>
+        <div class="who prz"><svg viewBox="0 0 100 100"><use href="#c-prz"/></svg><div><b>Prazo</b><span class="k">Pressão</span><p>Traz a objeção de todo dia: o relatório de vendas é sexta.</p></div></div>
+      </div>
+    </div>
+
+    <div class="scene" id="s-route">
+      <p class="label">A rota</p>
+      <p class="title" style="font-size:40px">Quatro portos, na ordem dos princípios do OpenGitOps</p>
+      <div class="route r" data-r="1">
+        <div class="stop"><i>1</i><b>Declarativo</b><p>Escrever na carta o destino, não as manobras.</p><em>no fluxo: o manifesto</em></div>
+        <div class="stop"><i>2</i><b>Versionado e imutável</b><p>A capitania confere, carimba e arquiva a carta.</p><em>no fluxo: pull request e Git</em></div>
+        <div class="stop"><i>3</i><b>Puxado automaticamente</b><p>O piloto automático busca a carta no arquivo.</p><em>no fluxo: o agente puxa</em></div>
+        <div class="stop"><i>4</i><b>Reconciliado continuamente</b><p>A corrente desvia; o piloto compara e corrige o leme.</p><em>no fluxo: drift e self-heal (correção automática)</em></div>
+      </div>
+      <div class="anat r" data-r="2"><span>Pergunta</span><i>→</i><span>Princípio</span><i>→</i><span>Ferramenta para a mochila</span><i>→</i><span>Na VendaJá</span><i>→</i><span>Um exercício com o porquê</span></div>
+    </div>
+
+    <!-- Porto 1 -->
+    <div class="scene" id="s-p1"><div class="phase">
+      <div class="ask"><div class="askhd"><svg class="fig"><use href="#i-carta"/></svg><p class="pk">Porto 1 de 4 · Princípio 1 · Declarativo</p></div>
+        <p class="q">O que o pipeline deve ser, sem dizer como chegar lá?</p>
+        <p class="pq">O estado desejado é expresso de forma declarativa.<i>“A system managed by GitOps must have its desired state expressed declaratively.” (opengitops.dev)</i></p>
+        <p class="do">Declarativo descreve o estado. Comandos, chamadas de API e scripts são a implementação.</p>
+      </div>
+      <div class="side">
+        <div class="cards t2">
+          <div class="card r" data-r="1"><p class="k">Vai para a mochila</p><h2>Manifesto declarativo em YAML</h2><p>Diz o que deve existir: um CronJob chamado <code>extrai-vendas</code>, com esta agenda. Não lista comandos; o como fica com o agente.</p></div>
+          <div class="card yaml r" data-r="2"><p class="k">pipeline-dados/cronjob.yaml</p><pre>kind: <b>CronJob</b>
+metadata:
+  name: <b>extrai-vendas</b>
+spec:
+  schedule: <b>"*/5 * * * *"</b>
+  suspend: false
+  concurrencyPolicy: Forbid</pre></div>
+        </div>
+        <div class="case r" data-r="2"><span>Na VendaJá</span><b>O CronJob <code>extrai-vendas</code> roda a cada 5 minutos e copia pedidos, pagamentos e lojas para o banco de análise. Só ele vai para o Git; as tabelas, não.</b></div>
+      </div>
+    </div></div>
+
+    <!-- Porto 2 -->
+    <div class="scene" id="s-p2"><div class="phase">
+      <div class="ask"><div class="askhd"><svg class="fig"><use href="#i-arquivo"/></svg><p class="pk">Porto 2 de 4 · Princípio 2 · Versionado e imutável</p></div>
+        <p class="q">Onde cada mudança fica guardada, com histórico e com quem aprovou?</p>
+        <p class="pq">Guardado de forma imutável, versionada e com histórico completo.<i>“Desired state is stored in a way that enforces immutability, versioning and retains a complete version history.”</i></p>
+        <p class="do">Cuidado: base remota de Helm ou Kustomize em branch móvel muda de sentido de um dia para o outro. Fixe tag Git ou SHA de commit.</p>
+      </div>
+      <div class="side">
+        <div class="cards t3">
+          <div class="card r" data-r="1"><p class="k">Vai para a mochila</p><h2>Pull request num repositório só de manifestos</h2><p>Git é o exemplo canônico de lugar para o estado desejado, com controle de acesso e auditoria. O Argo CD recomenda separar os manifestos do código.</p></div>
+          <div class="card r" data-r="2"><p class="k">Vai para a mochila</p><h2>Voltar versão é reverter o commit</h2><p>No Argo CD, o rollback pela ferramenta nem é permitido com sync automático ligado.</p></div>
+          <div class="card r" data-r="4"><p class="k">Vai para a mochila</p><h2>Segredo cifrado ou criado no cluster</h2><p>Sealed Secrets, External Secrets Operator ou SOPS. Nunca a senha em texto aberto no Git.</p></div>
+        </div>
+        <div class="case r" data-r="3"><span>Na VendaJá</span><b>Mudar o <code>extrai-vendas</code> para rodar às 3h (<code>"0 3 * * *"</code>) é um pull request no repositório de manifestos, não um comando no cluster.</b></div>
+      </div>
+    </div></div>
+
+    <!-- Porto 3 -->
+    <div class="scene" id="s-p3"><div class="phase">
+      <div class="ask"><div class="askhd"><svg class="fig"><use href="#i-piloto"/></svg><p class="pk">Porto 3 de 4 · Princípio 3 · Puxado automaticamente</p></div>
+        <p class="q">Quem vai até o Git: o CI empurra ou o agente puxa?</p>
+        <p class="pq">Agentes de software puxam sozinhos o estado desejado da fonte.<i>“Software agents automatically pull the desired state declarations from the source.”</i></p>
+        <p class="do">Por que puxar: o agente precisa ler o estado desejado a qualquer momento, não só quando um commit dispara um evento. Sem isso, não existe o princípio 4.</p>
+      </div>
+      <div class="side">
+        <div class="cards t2">
+          <div class="card r" data-r="1"><p class="k">Vai para a mochila</p><h2>Agente GitOps no cluster: Argo CD ou Flux</h2><p>Roda dentro do cluster e busca no Git: o Argo CD a cada 3 minutos e o Flux a cada 5, por padrão. Um webhook pode avisar antes.</p></div>
+          <div class="card r" data-r="2"><p class="k">Vai para a mochila</p><h2>CI termina num commit, sem credencial do cluster</h2><p>O CI continua testando e construindo a imagem, mas termina com commit e push no Git. Só o agente acessa o cluster: menor privilégio.</p></div>
+        </div>
+        <div class="case r" data-r="3"><span>Na VendaJá</span><b>A <code>Application</code> <code>pipeline-dados</code> do Argo CD aponta para a pasta <code>pipeline-dados</code> do repositório e aplica no namespace <code>pipeline-dados</code>. O CI da VendaJá não toca no cluster.</b></div>
+      </div>
+    </div></div>
+
+    <!-- Porto 4 -->
+    <div class="scene" id="s-p4"><div class="phase">
+      <div class="ask"><div class="askhd"><svg class="fig"><use href="#i-leme"/></svg><p class="pk">Porto 4 de 4 · Princípio 4 · Reconciliado continuamente</p></div>
+        <p class="q">Se o cluster se afastar do Git, quem percebe e corrige?</p>
+        <p class="pq">O agente observa o estado real o tempo todo e tenta aplicar o desejado.<i>“Software agents continuously observe actual system state and attempt to apply the desired state.”</i></p>
+        <p class="do">Contínuo não quer dizer instantâneo: quer dizer que a reconciliação continua acontecendo, sem esperar um deploy.</p>
+      </div>
+      <div class="side">
+        <div class="cards t2">
+          <div class="card r" data-r="1"><p class="k">Vai para a mochila</p><h2>Drift visível: <code>OutOfSync</code> e <code>argocd app diff</code></h2><p>O refresh compara o Git com o que está rodando; o diff mostra o campo que mudou. Refresh só compara; sync aplica.</p></div>
+          <div class="card r" data-r="2"><p class="k">Vai para a mochila</p><h2><code>selfHeal: true</code> e <code>prune: true</code></h2><p>Sem selfHeal, mudança feita à mão fica <code>OutOfSync</code> e fica lá; com ele, o Argo CD tenta de novo após 5 segundos. Sem prune, o que saiu do Git continua no cluster.</p></div>
+        </div>
+        <div class="case r" data-r="3"><span>Na VendaJá</span><b>Sem selfHeal, o <code>extrai-vendas</code> pausado à mão continua pausado e o banco de análise para de receber vendas novas. Com <code>selfHeal: true</code>, <code>suspend</code> volta para <code>false</code> em segundos.</b></div>
+      </div>
+    </div></div>
+
+    <!-- Exercícios -->
+    <div class="scene" id="s-ex1">
+      <div class="exh"><p class="label">Exercício do porto 1 · classificar · <span class="exsave">sua resposta fica salva neste navegador</span></p><p class="exq">Cada item abaixo é declarativo ou procedimental?</p></div>
+      <div class="cls" id="ex1"></div>
+    </div>
+    <div class="scene" id="s-ex2">
+      <div class="exh"><p class="label">Exercício do porto 2 · múltipla escolha · <span class="exsave">sua resposta fica salva neste navegador</span></p><p class="exq">O <code>extrai-vendas</code> precisa da senha do banco de análise. Onde essa senha deve ficar?</p></div>
+      <div class="mc" id="ex2"></div><div class="fbbox" id="ex2fb"></div>
+    </div>
+    <div class="scene" id="s-ex3">
+      <div class="exh"><p class="label">Exercício do porto 3 · ordenar · <span class="exsave">sua resposta fica salva neste navegador</span></p>
+        <div class="ordbar"><p class="exq" style="flex:1">Toque nos passos na ordem em que acontecem para o <code>extrai-vendas</code> passar a rodar às 3h.</p><span class="verdict" id="ex3v"></span><button class="redo" id="ex3redo" type="button">Refazer a ordem</button></div></div>
+      <div class="ord" id="ex3"><div><h3 id="ex3lh">Passos, fora de ordem</h3><div class="pool"></div><ul class="key"></ul></div><div><h3>Sua ordem</h3><div class="slots"></div></div></div>
+    </div>
+    <div class="scene" id="s-ex4">
+      <div class="exh"><p class="label">Exercício do porto 4 · múltipla escolha · <span class="exsave">sua resposta fica salva neste navegador</span></p><p class="exq">A Application está com <code>automated: {}</code>, sem selfHeal. Às 2h, alguém roda <code>kubectl patch</code> e pausa o <code>extrai-vendas</code>. O que acontece?</p></div>
+      <div class="mc" id="ex4"></div><div class="fbbox" id="ex4fb"></div>
+    </div>
+
+    <!-- Mochila -->
+    <div class="scene" id="s-bag">
+      <p class="label">Destino da viagem · uma ferramenta para cada pergunta da rota</p>
+      <div class="baghd"><p class="title" style="font-size:34px;flex:1">A mochila completa: oito ferramentas</p><span class="endbtns" id="endbtns"><button type="button" class="main" id="restart"><kbd>R</kbd>Recomeçar o jogo do início</button><button type="button" id="wipe">Apagar minhas respostas</button></span></div>
+      <div class="bag" id="bag">
+        <div class="col"><p class="ph">Porto 1 · Declarativo</p><p class="qq">Escreva o destino, não as manobras</p><ul><li class="pick" data-n="1">Manifesto declarativo em YAML</li></ul></div>
+        <div class="col"><p class="ph">Porto 2 · Versionado</p><p class="qq">Tudo com histórico e aprovação</p><ul><li>Pull request num repositório só de manifestos</li><li>Voltar versão é reverter o commit</li><li>Segredo cifrado ou criado no cluster</li></ul></div>
+        <div class="col"><p class="ph">Porto 3 · Puxado</p><p class="qq">Quem busca é o agente</p><ul><li class="pick" data-n="2">Agente GitOps no cluster: Argo CD ou Flux</li><li>CI termina num commit, sem credencial do cluster</li></ul></div>
+        <div class="col"><p class="ph">Porto 4 · Reconciliado</p><p class="qq">Comparar e corrigir sem parar</p><ul><li>Drift visível: OutOfSync e argocd app diff</li><li class="pick" data-n="3">selfHeal: true e prune: true</li></ul></div>
+      </div>
+      <div class="bagfoot">
+        <p class="score">Exercícios certos: <b id="bagscore">0 de 4</b></p>
+        <p class="three"><b>Comece por três:</b> o <code>extrai-vendas</code> em YAML num repositório de manifestos, uma Application do Argo CD apontando para ele e <code>selfHeal: true</code> ligado.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="dlg" class="gui" aria-live="polite">
+    <svg id="face" viewBox="0 0 100 100" aria-hidden="true"><use id="faceuse" href="#c-gui"/></svg>
+    <div id="txt"><p id="who"></p><p id="say"></p></div>
+    <div id="nav"><button id="bnext" type="button">Próximo ▶</button><button id="bprev" type="button">◀ Anterior</button><span class="pos" id="pos"></span></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var NAMES={gui:'Iara · guia',ata:'Atalho · antagonista',prz:'Prazo · pressão'};
+  // Posições dos nós no mapa: 0 cais, 1 a 4 portos, 5 destino.
+  var POS=[[70,96],[330,70],[600,100],[870,70],[1140,100],[1410,74]];
+  var STOPS=['Antes de partir','Porto 1 de 4 · Declarativo','Porto 2 de 4 · Versionado e imutável','Porto 3 de 4 · Puxado automaticamente','Porto 4 de 4 · Reconciliado continuamente','Destino: Synced'];
+  var BAG_TOTAL=8;
+
+  // Roteiro (ver roteiro.md): st = posição no mapa; scene/rev = cena e quantos itens revelar;
+  // bag = total na mochila; ov/o = tela cheia e item revelado; sail = travessia; ex = exercício; pick = "comece por três"; go = fim.
+  var B=[
+    {arrive:true,st:0,scene:'intro',rev:0,who:'gui',text:'Toque para começar a viagem.'},
+    {scene:'intro',who:'gui',text:'Antes de partir: seu bilhete de embarque.'},
+    {ov:'defn',o:0,who:'gui',text:'Cinco palavras de que a rota depende.'},
+    {ov:'defn',o:1,who:'gui',text:'Estado desejado: o que está escrito. Não inclui o conteúdo do banco.'},
+    {ov:'defn',o:2,who:'gui',text:'Estado real: o que está rodando agora no cluster.'},
+    {ov:'defn',o:3,who:'gui',text:'Drift: o estado real se afastou do desejado.'},
+    {ov:'defn',o:4,who:'gui',text:'Reconciliação: fazer o real voltar a bater com o desejado.'},
+    {ov:'defn',o:5,who:'gui',text:'Agente GitOps: o programa dentro do cluster que reconcilia. Argo CD ou Flux.'},
+    {ov:'why',o:0,who:'gui',text:'Por que isso importa? Três problemas do deploy sem GitOps.'},
+    {ov:'why',o:1,who:'ata',text:'Rodei kubectl edit às 2h para apagar um incêndio. A mudança nunca voltou para o Git.'},
+    {ov:'why',o:2,who:'gui',text:'E a automação só age quando alguém dispara. Se o cluster se afasta, nada percebe.'},
+    {ov:'why',o:3,who:'ata',text:'Eu sou o CI. Executo código de terceiros e guardo credencial de escrita no cluster de produção.'},
+    {ov:'why',o:3,who:'prz',text:'O relatório de vendas é sexta. Um kubectl apply resolve.'},
+    {ov:'goal',o:0,who:'gui',text:'Resolve hoje. E na sexta, quem garante que o que roda é o que está no Git?'},
+    {ov:'goal',o:1,who:'gui',text:'O objetivo: explicar GitOps e aplicar no pipeline da VendaJá.'},
+    {scene:'case',rev:0,who:'gui',text:'Nosso caso: a VendaJá.'},
+    {rev:1,who:'gui',text:'Pedidos, pagamentos e lojas saem do banco multilojas para o banco de análise.'},
+    {rev:2,who:'gui',text:'Quem copia é o CronJob extrai-vendas, que roda no cluster.'},
+    {rev:3,who:'gui',text:'O GitOps versiona o CronJob: agenda, imagem, parâmetros. As tabelas, não.'},
+    {scene:'cast',who:'gui',text:'Eu sou a Iara: faço a pergunta de cada porto e digo o princípio.'},
+    {who:'ata',text:'Eu sou o Atalho: cada atalho que o guia manda evitar, eu já peguei.'},
+    {who:'prz',text:'E eu sou o Prazo. O relatório de vendas é sexta.'},
+    {scene:'route',rev:0,who:'gui',text:'A rota: quatro portos, na ordem dos princípios do OpenGitOps.'},
+    {rev:1,who:'gui',text:'Escrever a carta, carimbar e arquivar, o piloto buscar, o leme corrigir.'},
+    {rev:2,who:'gui',text:'Em cada porto: pergunta, princípio, ferramenta, VendaJá e um exercício.'},
+
+    {sail:1,st:1,scene:'p1',rev:0,who:'gui',text:'Porto 1 de 4: Declarativo.'},
+    {rev:0,who:'gui',text:'O que o pipeline deve ser, sem dizer como chegar lá?'},
+    {rev:1,bag:1,who:'gui',text:'Princípio 1: o estado desejado é expresso de forma declarativa.'},
+    {rev:2,who:'gui',text:'Na VendaJá: o CronJob extrai-vendas, a cada 5 minutos.'},
+    {scene:'ex1',ex:'ex1',who:'gui',text:'Exercício: declarativo ou procedimental?'},
+
+    {sail:2,st:2,scene:'p2',rev:0,who:'gui',text:'Porto 2 de 4: Versionado e imutável.'},
+    {rev:0,who:'gui',text:'Onde cada mudança fica guardada, com histórico e com quem aprovou?'},
+    {rev:1,bag:2,who:'gui',text:'Princípio 2: imutável, versionado e com histórico completo.'},
+    {rev:2,bag:3,who:'gui',text:'E voltar versão é reverter o commit.'},
+    {rev:3,who:'gui',text:'Na VendaJá: mudar o horário do extrai-vendas é um pull request.'},
+    {who:'ata',text:'Commitei a senha do banco no YAML. Apaguei no commit seguinte. Resolvido.'},
+    {rev:4,bag:4,who:'gui',text:'Não: o Git guarda o histórico para sempre. Segredo vai cifrado ou nasce no cluster.'},
+    {scene:'ex2',ex:'ex2',who:'gui',text:'Exercício: onde fica a senha do banco de análise?'},
+
+    {sail:3,st:3,scene:'p3',rev:0,who:'gui',text:'Porto 3 de 4: Puxado automaticamente.'},
+    {rev:0,who:'gui',text:'Quem vai até o Git: o CI empurra ou o agente puxa?'},
+    {who:'ata',text:'Sou o CI da VendaJá e ainda rodo kubectl apply no fim. Sempre foi assim.'},
+    {rev:1,bag:5,who:'gui',text:'Princípio 3: agentes puxam o estado desejado da fonte, sozinhos.'},
+    {rev:2,bag:6,who:'gui',text:'O CI continua testando e construindo, mas termina num commit.'},
+    {rev:3,who:'gui',text:'Na VendaJá: a Application pipeline-dados puxa e aplica no cluster.'},
+    {who:'prz',text:'Esperar 3 minutos pelo polling? O relatório é sexta.'},
+    {who:'gui',text:'Não precisa esperar: o refresh compara na hora, ou um webhook avisa.'},
+    {scene:'ex3',ex:'ex3',who:'gui',text:'Exercício: ponha em ordem a mudança de horário do extrai-vendas.'},
+
+    {sail:4,st:4,scene:'p4',rev:0,who:'gui',text:'Porto 4 de 4: Reconciliado continuamente.'},
+    {rev:0,who:'gui',text:'Se o cluster se afastar do Git, quem percebe e corrige?'},
+    {who:'ata',text:'Às 2h pausei o extrai-vendas com kubectl patch. Ninguém registrou.'},
+    {rev:1,bag:7,who:'gui',text:'Princípio 4: o agente observa o estado real e tenta aplicar o desejado, sem parar.'},
+    {rev:2,bag:8,who:'gui',text:'No Argo CD, corrigir mudança manual exige selfHeal: true.'},
+    {rev:3,who:'gui',text:'Na VendaJá: sem selfHeal, o extrai-vendas fica pausado e o banco de análise para de receber vendas.'},
+    {scene:'ex4',ex:'ex4',who:'gui',text:'Exercício: o que acontece com o kubectl patch das 2h?'},
+
+    {sail:5,st:5,scene:'bag',who:'gui',text:'Destino: Synced. O que roda é o que está no Git.'},
+    {who:'gui',text:'Sua mochila: tudo o que você leva desta viagem.'},
+    {who:'prz',text:'Oito ferramentas até sexta? É muita coisa.'},
+    {pick:true,who:'gui',text:'Comece por três.'},
+    {pick:true,who:'gui',text:'Escrever, puxar, corrigir: os três já fecham o ciclo do GitOps.'},
+    {pick:true,go:true,who:'gui',text:'Próximo passo: o exercício prático do README, com kind e Argo CD.'}
+  ];
+
+  var SAIL=[
+    ['Porto 1 de 4 · Princípio 1 do OpenGitOps','Declarativo','Escreva o destino, não as manobras','1','#i-carta'],
+    ['Porto 2 de 4 · Princípio 2 do OpenGitOps','Versionado e imutável','Carta carimbada e arquivada','2','#i-arquivo'],
+    ['Porto 3 de 4 · Princípio 3 do OpenGitOps','Puxado automaticamente','O piloto busca a carta','3','#i-piloto'],
+    ['Porto 4 de 4 · Princípio 4 do OpenGitOps','Reconciliado continuamente','O leme corrige o rumo','4','#i-leme'],
+    ['Destino da viagem','Synced','O navio chegou onde a carta manda','★','#i-farol']
+  ];
+
+  // Exercícios: o feedback de cada resposta explica o porquê (fonte: README do ponto 05).
+  var EX={
+    ex1:{type:'cls',cats:['Declarativo','Procedimental'],items:[
+      {t:'Um CronJob <code>extrai-vendas</code> com <code>schedule: "*/5 * * * *"</code>',a:0,why:'Diz o que deve existir e quando roda, sem dizer quais comandos usar.'},
+      {t:'Um script: rode <code>kubectl create</code>, depois <code>kubectl patch</code>',a:1,why:'É uma sequência de comandos. O glossário do OpenGitOps chama isso de implementação, não de configuração.'},
+      {t:'<code>suspend: false</code> escrito no manifesto',a:0,why:'É um campo do estado desejado. Por estar escrito, o agente consegue notar quando alguém muda à mão.'},
+      {t:'O CI terminar com <code>helm upgrade</code> contra o cluster',a:1,why:'É um comando disparado pelo pipeline (o modelo push). No GitOps, o CI termina num commit.'}
+    ]},
+    ex2:{type:'mc',opts:[
+      {t:'Num Secret do Kubernetes commitado no repositório: o Kubernetes já cifra.',ok:false,why:'O Secret do Kubernetes, por padrão, fica sem cifra no etcd. E o Git guarda o histórico para sempre.'},
+      {t:'Criada no cluster (Sealed Secrets ou External Secrets Operator) ou cifrada com SOPS antes do Git.',ok:true,why:'É o que Argo CD e Flux documentam: a senha chega ao cluster sem passar em texto aberto pelo Git.'},
+      {t:'Injetada pelo Argo CD na hora de gerar os manifestos.',ok:false,why:'O Argo CD desaconselha: ele guarda os manifestos gerados em texto aberto no cache Redis.'},
+      {t:'No próprio cronjob.yaml, já que o repositório é privado.',ok:false,why:'Privado não é cifrado: a senha fica em texto aberto no histórico do Git, para sempre.'}
+    ]},
+    ex3:{type:'ord',show:[3,0,4,2,1],steps:[
+      {t:'Editar o schedule no cronjob.yaml',why:'Tudo começa no estado desejado, no arquivo.'},
+      {t:'Abrir um pull request e passar pela revisão',why:'A revisão é o carimbo: fica registrado quem aprovou.'},
+      {t:'Fazer o merge: a nova versão fica no Git',why:'O Git guarda a versão, com histórico completo (princípio 2).'},
+      {t:'O agente no cluster puxa a nova versão',why:'Ninguém empurra: o agente busca, a cada 3 minutos no Argo CD ou na hora, por webhook.'},
+      {t:'O agente compara com o estado real e aplica a diferença',why:'É a reconciliação (princípio 4). A pessoa nunca falou com o cluster.'}
+    ]},
+    ex4:{type:'mc',opts:[
+      {t:'O Argo CD desfaz a pausa em 5 segundos.',ok:false,why:'Isso é o selfHeal, que está desligado. Com automated: {}, o Argo CD só sincroniza quando o Git muda.'},
+      {t:'A Application fica OutOfSync e o CronJob continua pausado.',ok:true,why:'É o drift silencioso: o Argo CD mostra a diferença (argocd app diff), mas mudança feita à mão no cluster não dispara sync automático sem selfHeal.'},
+      {t:'Nada aparece: o Argo CD só olha o Git.',ok:false,why:'O Argo CD compara o Git com o estado real: o refresh mostra OutOfSync e o diff aponta o campo suspend.'},
+      {t:'O Argo CD faz rollback para o commit anterior.',ok:false,why:'O rollback pela ferramenta nem é permitido com sync automático ligado. No GitOps, voltar versão é reverter o commit.'}
+    ]}
+  };
+
+  // ---------- Estado salvo neste navegador ----------
+  var KEY='lab-data-platform:05-gitops:jogo:v1';
+  var S={cur:0,ans:{}};
+  try{var raw=JSON.parse(localStorage.getItem(KEY)||'null'); if(raw&&typeof raw==='object'){S.cur=raw.cur|0;S.ans=raw.ans||{}}}catch(e){}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+  var stage=document.getElementById('stage'), dlg=document.getElementById('dlg');
+  var cur=0, lastBag=0, lastScore=-1;
+  function $(id){return document.getElementById(id)}
+  function q(s,c){return [].slice.call((c||document).querySelectorAll(s))}
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+  // ---------- Céu e ondas ----------
+  (function(){
+    var wd='M0 40'; for(var i=0;i<16;i++)wd+=' q50 -34 100 0 t100 0'; wd+=' V110 H0 Z';
+    q('.wl path').forEach(function(p){p.setAttribute('d',wd)});
+    var seed=7; function rnd(){seed=(seed*9301+49297)%233280;return seed/233280}
+    q('.sky').forEach(function(el){
+      for(var i=0;i<34;i++){var s=document.createElement('i');s.className='star';
+        s.style.left=Math.round(rnd()*1580)+'px';s.style.top=Math.round(rnd()*520)+'px';s.style.animationDelay=(-rnd()*3.5).toFixed(1)+'s';el.insertBefore(s,el.firstChild)}
+    });
+    var g=$('mstars'),h='';
+    for(var j=0;j<40;j++)h+='<circle class="st" cx="'+Math.round(rnd()*1496)+'" cy="'+Math.round(rnd()*150)+'" r="'+(1+rnd()*1.2).toFixed(1)+'" fill="#fff" style="animation-delay:-'+(rnd()*3.5).toFixed(1)+'s"/>';
+    g.innerHTML=h;
+  })();
+
+  // ---------- Exercícios ----------
+  function isRight(id){
+    var e=EX[id], a=S.ans[id]; if(a===undefined||a===null)return false;
+    if(e.type==='cls'){ if(!a||a.length!==e.items.length)return false; for(var i=0;i<e.items.length;i++)if(a[i]!==e.items[i].a)return false; return true }
+    if(e.type==='mc') return !!(e.opts[a]&&e.opts[a].ok);
+    if(e.type==='ord'){ if(a.length!==e.steps.length)return false; for(var k=0;k<a.length;k++)if(a[k]!==k)return false; return true }
+    return false;
+  }
+  function score(){var n=0;for(var id in EX)if(isRight(id))n++;return n}
+
+  function buildEx(){
+    // classificar
+    var c=$('ex1'), e1=EX.ex1, h='';
+    e1.items.forEach(function(it,i){
+      h+='<p class="it">'+it.t+'</p>';
+      e1.cats.forEach(function(cat,k){h+='<button type="button" class="opt" data-i="'+i+'" data-k="'+k+'">'+cat+'</button>'});
+      h+='<p class="fb" id="ex1fb'+i+'"></p>';
+    });
+    c.innerHTML=h;
+    q('button',c).forEach(function(b){b.addEventListener('click',function(){
+      var a=S.ans.ex1||[]; a[+b.dataset.i]=+b.dataset.k; S.ans.ex1=a; save(); paintEx(); answered(e1.items[+b.dataset.i].a===+b.dataset.k)})});
+    // múltipla escolha
+    ['ex2','ex4'].forEach(function(id){
+      var box=$(id), hh='';
+      EX[id].opts.forEach(function(o,i){hh+='<button type="button" class="opt" data-i="'+i+'"><i>'+'ABCD'[i]+'</i><span>'+esc(o.t)+'</span></button>'});
+      box.innerHTML=hh;
+      q('button',box).forEach(function(b){b.addEventListener('click',function(){pickMC(id,+b.dataset.i)})});
+    });
+    // ordenar
+    var e3=EX.ex3, pool=q('#ex3 .pool')[0], ph='', kh='';
+    e3.show.forEach(function(si){ph+='<button type="button" class="opt" data-s="'+si+'">'+esc(e3.steps[si].t)+'</button>'});
+    pool.innerHTML=ph;
+    e3.steps.forEach(function(s,i){kh+='<li><i>'+(i+1)+'</i><div><b>'+esc(s.t)+'</b><span>'+esc(s.why)+'</span></div></li>'});
+    q('#ex3 .key')[0].innerHTML=kh;
+    q('button',pool).forEach(function(b){b.addEventListener('click',function(){
+      var a=S.ans.ex3||[]; if(a.length>=e3.steps.length)return; var s=+b.dataset.s; if(a.indexOf(s)>=0)return;
+      a.push(s); S.ans.ex3=a; save(); paintEx(); if(a.length===e3.steps.length)answered(isRight('ex3')); else sfxPop()})});
+    $('ex3redo').addEventListener('click',function(){S.ans.ex3=[];save();paintEx()});
+  }
+  function pickMC(id,i){S.ans[id]=i;save();paintEx();answered(EX[id].opts[i].ok)}
+
+  function paintEx(){
+    // classificar
+    var a1=S.ans.ex1||[];
+    EX.ex1.items.forEach(function(it,i){
+      var fb=$('ex1fb'+i), ch=a1[i];
+      q('#ex1 button[data-i="'+i+'"]').forEach(function(b){var k=+b.dataset.k; b.classList.toggle('right',ch!==undefined&&ch!==null&&k===ch&&ch===it.a); b.classList.toggle('wrong',ch!==undefined&&ch!==null&&k===ch&&ch!==it.a); b.setAttribute('aria-pressed',k===ch?'true':'false')});
+      if(ch===undefined||ch===null){fb.className='fb';fb.innerHTML=''}
+      else{var ok=ch===it.a; fb.className='fb '+(ok?'right':'wrong'); fb.innerHTML='<b>'+(ok?'Certo: '+EX.ex1.cats[it.a].toLowerCase()+'.':'Não: é '+EX.ex1.cats[it.a].toLowerCase()+'.')+'</b>'+esc(it.why)}
+    });
+    // múltipla escolha
+    ['ex2','ex4'].forEach(function(id){
+      var ch=S.ans[id], e=EX[id], fb=$(id+'fb');
+      q('#'+id+' button').forEach(function(b){var i=+b.dataset.i, has=ch!==undefined&&ch!==null;
+        b.classList.toggle('right',has&&e.opts[i].ok); b.classList.toggle('wrong',has&&i===ch&&!e.opts[i].ok); b.setAttribute('aria-pressed',i===ch?'true':'false')});
+      if(ch===undefined||ch===null){fb.className='fbbox';fb.innerHTML='<span class="hint">Toque numa opção (ou tecle A, B, C ou D). A explicação aparece aqui, certa ou errada.</span>';return}
+      var o=e.opts[ch];
+      if(o.ok){fb.className='fbbox right';fb.innerHTML='<b class="v">Certo.</b>'+esc(o.why)}
+      else{var good=0;e.opts.forEach(function(x,i){if(x.ok)good=i});
+        fb.className='fbbox wrong';fb.innerHTML='<b class="v">Ainda não.</b>'+esc(o.why)+'<br><b class="v" style="color:var(--ok)">A certa é a '+'ABCD'[good]+':</b>'+esc(e.opts[good].why)}
+    });
+    // ordenar
+    var e3=EX.ex3, a3=S.ans.ex3||[], done=a3.length===e3.steps.length, sh='';
+    for(var k=0;k<e3.steps.length;k++){
+      var s=a3[k], cls=done?(s===k?' right':' wrong'):'';
+      sh+='<div class="slot'+cls+'"><i>'+(k+1)+'</i><span>'+(s===undefined?'':esc(e3.steps[s].t))+(done?(s===k?' ✓':' ✗'):'')+'</span></div>';
+    }
+    q('#ex3 .slots')[0].innerHTML=sh;
+    q('#ex3 .pool button').forEach(function(b){b.classList.toggle('used',a3.indexOf(+b.dataset.s)>=0)});
+    $('ex3').classList.toggle('done',done);
+    $('ex3lh').textContent=done?'Ordem certa e o porquê de cada passo':'Passos, fora de ordem';
+    var v=$('ex3v'); v.className='verdict'+(done?(isRight('ex3')?' right':' wrong'):'');
+    v.textContent=done?(isRight('ex3')?'Certo: a pessoa nunca falou com o cluster.':'Ainda não: compare com a ordem certa.'):'';
+    // placar
+    var n=score(); $('h-score').textContent=n; $('bagscore').textContent=n+' de 4';
+    if(lastScore>=0&&n>lastScore){var st=$('scorestat');st.classList.remove('bump');void st.offsetWidth;st.classList.add('bump')}
+    lastScore=n;
+  }
+
+  // ---------- Desenho de cada beat ----------
+  function render(){
+    var st=0, scene='intro', rev=0, bag=0;
+    for(var i=0;i<=cur;i++){
+      if(B[i].st!==undefined)st=B[i].st;
+      if(B[i].scene){scene=B[i].scene;rev=0}
+      if(B[i].rev!==undefined)rev=B[i].rev;
+      if(B[i].bag!==undefined)bag=B[i].bag;
+    }
+    var b=B[cur];
+    $('hero').style.transform='translate('+POS[st][0]+'px,'+POS[st][1]+'px)';
+    q('#map .node').forEach(function(n){var p=+n.dataset.p; n.classList.toggle('cur',p===st); n.classList.toggle('done',p<st)});
+    $('where').textContent=STOPS[st];
+    q('.scene').forEach(function(s){s.classList.toggle('on',s.id==='s-'+scene)});
+    q('#s-'+scene+' .r').forEach(function(e){e.classList.toggle('on',+e.dataset.r<=rev)});
+    $('arrival').classList.toggle('on',!!b.arrive);
+    ['defn','why','goal'].forEach(function(id){
+      var on=b.ov===id; $(id).classList.toggle('on',on);
+      q('#'+id+' .dp').forEach(function(e){e.classList.toggle('on',on&&+e.dataset.o<=b.o)});
+    });
+    $('sail').classList.toggle('on',!!b.sail);
+    if(b.sail){var sp=SAIL[b.sail-1]; $('saillab').textContent=sp[0]; $('sailname').textContent=sp[1]; $('sailpr').textContent=sp[2]; $('sailnum').textContent=sp[3]; $('sailfig').setAttribute('href',sp[4])}
+    $('bag').classList.toggle('picked',!!b.pick);
+    $('endbtns').classList.toggle('show',!!b.go);
+    // diálogo
+    dlg.className=b.who;
+    $('faceuse').setAttribute('href','#c-'+b.who);
+    var f=$('face'); f.classList.remove('pop'); void f.getBoundingClientRect(); f.classList.add('pop');
+    if(b.who==='ata'){void dlg.offsetWidth; dlg.classList.add('shake')}
+    if(b.who==='prz'){void dlg.offsetWidth; dlg.classList.add('stomp')}
+    $('who').textContent=NAMES[b.who];
+    $('say').textContent=b.text;
+    $('bnext').disabled=cur===B.length-1; $('bprev').disabled=cur===0;
+    $('pos').textContent='tela '+(cur+1)+' de '+B.length;
+    $('h-bag').textContent=bag;
+    var bs=$('bagstat'); if(bag>lastBag){bs.classList.remove('bump'); void bs.offsetWidth; bs.classList.add('bump')}
+    lastBag=bag;
+    paintEx();
+    sfx(b,scene);
+    S.cur=cur; save();
+    if(location.hash!=='#'+cur)history.replaceState(null,'',location.pathname+location.search+'#'+cur);
+  }
+
+  // ---------- Som sintetizado (Web Audio): desligado até o primeiro toque; M alterna ----------
+  var AC=null, master=null, muted=false, prevB=null;
+  function audioOn(){
+    if(AC){ if(AC.state==='suspended')AC.resume().then(showSnd); return }
+    var C=window.AudioContext||window.webkitAudioContext; if(!C)return;
+    AC=new C(); master=AC.createGain(); master.gain.value=muted?0:1; master.connect(AC.destination);
+    AC.onstatechange=showSnd; showSnd();
+  }
+  function showSnd(){var e=$('snd'), run=AC&&AC.state==='running';
+    e.textContent=!run?'♪ Ligar o som':(muted?'♪ Som desligado · M liga':'♪ Som ligado · M desliga');
+    e.classList.toggle('on',!!run&&!muted)}
+  function toggleMute(){ if(!AC){audioOn();return} muted=!muted; master.gain.setTargetAtTime(muted?0:1,AC.currentTime,0.05); showSnd() }
+  function ready(){return AC&&AC.state==='running'&&!muted}
+  function noiseBuf(sec){var n=Math.floor(AC.sampleRate*sec), b=AC.createBuffer(1,n,AC.sampleRate), d=b.getChannelData(0), last=0;
+    for(var i=0;i<n;i++){var w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=last*3.5} return b}
+  function tone(t,f,d,v,type){var o=AC.createOscillator(), g=AC.createGain(); o.type=type||'triangle'; o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(v,t+0.012); g.gain.exponentialRampToValueAtTime(0.0001,t+d); o.connect(g); g.connect(master); o.start(t); o.stop(t+d+0.02)}
+  function bell(t,f){[1,2.76,5.4].forEach(function(m,i){var o=AC.createOscillator(), g=AC.createGain(); o.type='sine'; o.frequency.value=f*m;
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.11/(i+1),t+0.01); g.gain.exponentialRampToValueAtTime(0.0005,t+2.2/(i+1)); o.connect(g); g.connect(master); o.start(t); o.stop(t+2.4)})}
+  function wave(t,dur,vol){var s=AC.createBufferSource(); s.buffer=noiseBuf(dur); var bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=0.7;
+    bp.frequency.setValueAtTime(300,t); bp.frequency.exponentialRampToValueAtTime(1800,t+dur*0.45); bp.frequency.exponentialRampToValueAtTime(400,t+dur);
+    var g=AC.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+dur*0.4); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    s.connect(bp); bp.connect(g); g.connect(master); s.start(t); s.stop(t+dur)}
+  function thunk(t){var o=AC.createOscillator(), g=AC.createGain(); o.type='sine'; o.frequency.setValueAtTime(190,t); o.frequency.exponentialRampToValueAtTime(70,t+0.16);
+    g.gain.setValueAtTime(0.22,t); g.gain.exponentialRampToValueAtTime(0.0005,t+0.22); o.connect(g); g.connect(master); o.start(t); o.stop(t+0.25)}
+  function laugh(t){var bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=820; bp.Q.value=1.6; var out=AC.createGain(); out.gain.value=0.8; bp.connect(out); out.connect(master);
+    for(var i=0;i<5;i++){var s=t+i*0.17, f0=205-i*13, o=AC.createOscillator(), g=AC.createGain(); o.type='sawtooth';
+      o.frequency.setValueAtTime(f0*1.12,s); o.frequency.exponentialRampToValueAtTime(f0*0.86,s+0.13);
+      g.gain.setValueAtTime(0.0001,s); g.gain.exponentialRampToValueAtTime(0.45-i*0.05,s+0.025); g.gain.exponentialRampToValueAtTime(0.0001,s+0.14);
+      o.connect(g); g.connect(bp); o.start(s); o.stop(s+0.16)}}
+  function grumble(t){var o=AC.createOscillator(), g=AC.createGain(), lp=AC.createBiquadFilter(); o.type='sawtooth'; lp.type='lowpass'; lp.frequency.value=700; lp.Q.value=3;
+    o.frequency.setValueAtTime(120,t); o.frequency.linearRampToValueAtTime(165,t+0.25); o.frequency.linearRampToValueAtTime(95,t+0.7);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.25,t+0.06); g.gain.setValueAtTime(0.25,t+0.5); g.gain.exponentialRampToValueAtTime(0.0001,t+0.75);
+    o.connect(lp); lp.connect(g); g.connect(master); o.start(t); o.stop(t+0.8); thunk(t+0.11); thunk(t+0.33)}
+  function attn(t,v){tone(t,392,0.18,v||0.14); tone(t+0.13,587,0.26,v||0.14)}
+  function pop(t){tone(t,740,0.09,0.11); tone(t+0.055,1110,0.11,0.09)}
+  function chime(t){[523,659,784,1047].forEach(function(f,i){tone(t+i*0.11,f,0.42,0.12,'sine')})}
+  function ding(t){tone(t,1568,0.55,0.12,'sine'); tone(t+0.16,1976,0.5,0.09,'sine')}
+  function buzz(t){tone(t,220,0.2,0.12,'square'); tone(t+0.18,165,0.3,0.12,'square')}
+  function sfxPop(){if(ready())pop(AC.currentTime+0.02)}
+  function answered(ok){if(!ready())return; var t=AC.currentTime+0.02; ok?chime(t):buzz(t)}
+  function sfx(b,scene){
+    if(!ready()){prevB=b;return}
+    var t=AC.currentTime+0.02, p=prevB||{};
+    if(b.who==='ata')laugh(t+0.1);
+    if(b.who==='prz')grumble(t+0.05);
+    if(b.sail&&b.sail!==p.sail){wave(t,3.2,0.5); bell(t+0.9,660); bell(t+1.45,660)}
+    else if(b.ov&&b.ov!==p.ov){attn(t)}
+    else if(b.ov==='goal'&&b.o===1){chime(t)}
+    else if(b.ov&&b.o!==p.o){pop(t)}
+    else if(/^Na VendaJá/.test(b.text)){ding(t)}
+    else if(b.pick&&!p.pick){chime(t)}
+    else if(b.go){bell(t,784); bell(t+0.35,988)}
+    else if(b.bag!==undefined&&b.bag!==p.bag){thunk(t); tone(t+0.05,660,0.12,0.06)}
+    else if(b.ex){attn(t,0.1)}
+    else if(b.scene){attn(t,0.09)}
+    else if(b.rev!==undefined&&b.who==='gui'){pop(t)}
+    prevB=b;
+  }
+
+  // ---------- Navegação ----------
+  function next(){
+    if(B[cur].arrive){audioOn(); if(AC){var w=function(){if(ready()){var t=AC.currentTime+0.05; wave(t,3.5,0.45); bell(t+1.2,523)}}; AC.state==='running'?w():AC.resume().then(w)}}
+    if(cur<B.length-1){cur++;render()}
+  }
+  function prev(){if(cur>0){cur--;render()}}
+  function restart(){prevB=null;cur=0;render()}
+
+  addEventListener('pointerdown',function(){audioOn()},true);
+  addEventListener('keydown',function(e){
+    var k=e.key.toLowerCase(), onBtn=e.target&&e.target.tagName==='BUTTON';
+    if(k==='m'){if(!AC)audioOn(); else toggleMute(); return}
+    audioOn();
+    if(k==='arrowright'||k==='pagedown'){e.preventDefault();next()}
+    else if(k==='arrowleft'||k==='pageup'){e.preventDefault();prev()}
+    else if((k===' '||k==='enter')&&!onBtn){e.preventDefault();next()}
+    else if(k==='home'){e.preventDefault();restart()}
+    else if(k==='r'&&B[cur].go){restart()}
+    else if(B[cur].ex&&EX[B[cur].ex].type==='mc'&&'abcd'.indexOf(k)>=0&&k.length===1){pickMC(B[cur].ex,'abcd'.indexOf(k))}
+  });
+  $('start').addEventListener('click',function(e){e.stopPropagation();next()});
+  $('bnext').addEventListener('click',next);
+  $('bprev').addEventListener('click',prev);
+  $('snd').addEventListener('click',function(e){e.stopPropagation(); if(!AC)audioOn(); else if(AC.state!=='running')AC.resume().then(showSnd); else toggleMute()});
+  $('restart').addEventListener('click',restart);
+  $('wipe').addEventListener('click',function(){S.ans={};save();lastScore=-1;restart()});
+  addEventListener('hashchange',function(){var h=parseInt(location.hash.slice(1),10); if(h>=0&&h<B.length&&h!==cur){cur=h;render()}});
+
+  // Início: o número na URL (#25) abre direto naquela tela; sem número, volta para onde parou.
+  buildEx();
+  var h=parseInt(location.hash.slice(1),10);
+  cur=(h>=0&&h<B.length)?h:((S.cur>=0&&S.cur<B.length)?S.cur:0);
+  lastScore=score();
+  render();
+})();
+
+</script>
+</body>
+</html>

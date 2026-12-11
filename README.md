@@ -11,14 +11,20 @@ Cada guia foi escrito a partir da documentação oficial de cada ferramenta, com
 
 ## Os pontos do estudo
 
-| Ponto | Tema | Pergunta que o ponto responde |
-|---|---|---|
-| [01](01-singer/README.md) | Singer | Como um extrator e um carregador de dados conversam sem se conhecer? |
-| [02](02-meltano/README.md) | Meltano | Como gerenciar dezenas de extratores e carregadores Singer num projeto só? |
-| [03](03-dlt/README.md) | dlt (data load tool) | Como escrever o mesmo pipeline em Python, com schema inferido e carga incremental? |
-| [04](04-kubernetes-e-okd/README.md) | Kubernetes e OKD | Onde e como esses pipelines rodam de forma agendada e recuperável? |
-| [05](05-gitops/README.md) | GitOps | Como o Git vira a fonte da verdade do que roda no cluster? |
-| [06](06-cqrs/README.md) | CQRS | O que muda quando o modelo de leitura é separado do modelo de escrita? |
+| Ponto | Tema | Pergunta que o ponto responde | Jogo de autoestudo |
+|---|---|---|---|
+| [01](01-singer/README.md) | Singer | Como um extrator e um carregador de dados conversam sem se conhecer? | [trem de carga com 7 estações](01-singer/jogo/index.html) |
+| [02](02-meltano/README.md) | Meltano | Como gerenciar dezenas de extratores e carregadores Singer num projeto só? | [ferrovia de carga com 6 estações](02-meltano/jogo/index.html) |
+| [03](03-dlt/README.md) | dlt (data load tool) | Como escrever o mesmo pipeline em Python, com schema inferido e carga incremental? | [trem de carga com 7 estações](03-dlt/jogo/index.html) |
+| [04](04-kubernetes-e-okd/README.md) | Kubernetes e OKD | Onde e como esses pipelines rodam de forma agendada e recuperável? | [manifesto de carga atravessando um porto, 8 paradas](04-kubernetes-e-okd/jogo/index.html) |
+| [05](05-gitops/README.md) | GitOps | Como o Git vira a fonte da verdade do que roda no cluster? | [piloto automático que segue a carta náutica, 4 portos](05-gitops/jogo/index.html) |
+| [06](06-cqrs/README.md) | CQRS | O que muda quando o modelo de leitura é separado do modelo de escrita? | [o livro e o quadro, 8 paradas](06-cqrs/jogo/index.html) |
+
+### Como usar os jogos
+
+Cada jogo é um arquivo HTML único: baixe o repositório e abra o `jogo/index.html` do ponto no navegador (o GitHub mostra o código, não o jogo). Use as setas ou os botões Anterior e Próximo; `M` liga e desliga o som. Cada parada aplica o tema à VendaJá, uma plataforma fictícia de lojas virtuais, e termina com um exercício que explica o porquê da resposta. O progresso fica salvo no navegador. O `jogo/roteiro.md` de cada ponto mostra todas as falas e de que seção do guia cada uma veio.
+
+Sugestão de ordem por ponto: ler o guia, jogar o jogo, fazer o exercício prático do guia.
 
 ## O que você precisa na máquina
 

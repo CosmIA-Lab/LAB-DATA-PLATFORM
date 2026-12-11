@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>O trem de carga Singer: jogo de autoestudo do ponto 01</title>
+<!-- Opcional: se houver internet, baixa a Atkinson Hyperlegible; sem internet, usa a fonte instalada ou a do sistema. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Atkinson+Hyperlegible+Mono:wght@400;700&display=swap" media="print" onload="this.media='all'">
+<style>
+:root{
+  --bg:#141a2e; --surface:#1f2742; --line:#38446b; --fg:#f4f6fd; --dim:#b9c2dd;
+  --accent:#ffcf5a; --ok:#5fe0a0; --ok-soft:#173a2c; --no:#ff8f85; --no-soft:#44222a;
+  --case:#4cc3d9; --case-soft:#12303a; --ink:#0b0f1c; --navy:#1a2238;
+  --f-body:"Atkinson Hyperlegible","Atkinson Hyperlegible Next",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"Atkinson Hyperlegible Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#070a14;color:var(--fg);font-family:var(--f-body)}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:var(--bg);transform-origin:0 0;overflow:hidden}
+code,.mono{font-family:var(--f-mono)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:4px solid #fff;outline-offset:3px}
+
+/* ===== Barra do alto (HUD) ===== */
+#hud{position:absolute;left:48px;right:48px;top:16px;height:52px;display:flex;align-items:center;gap:12px}
+#hud .brand{font-size:19px;font-weight:700;line-height:1.1;white-space:nowrap}
+#hud .brand span{display:block;font-family:var(--f-mono);font-size:13px;font-weight:400;letter-spacing:.06em;color:var(--dim);margin-top:3px}
+#hud .sp{flex:1}
+.stat{font-size:17px;font-weight:700;color:var(--navy);background:var(--accent);border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);padding:6px 13px;white-space:nowrap}
+.stat.bump{animation:bump .4s ease}
+@keyframes bump{50%{transform:scale(1.12)}}
+.stat.stop{background:#cfd8ff}
+.stat.score{background:var(--ok)}
+.snd{font-size:15px;font-weight:700;color:var(--dim);background:transparent;border:3px solid var(--line);border-radius:12px;padding:6px 12px;white-space:nowrap}
+.snd.on{color:var(--ok);border-color:var(--ok)}
+
+/* ===== Mapa da linha ===== */
+#map{position:absolute;left:48px;right:48px;top:80px;height:180px;border:4px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);overflow:hidden;background:#16245a;transition:opacity .3s ease}
+#map svg{width:100%;height:100%;display:block}
+#map .nm{font-size:19px;font-weight:700;fill:#fff;paint-order:stroke;stroke:var(--navy);stroke-width:5px;stroke-linejoin:round}
+#map .tm{font-family:var(--f-mono);font-size:14px;fill:#dfe5ff;paint-order:stroke;stroke:var(--navy);stroke-width:4px;stroke-linejoin:round}
+#map .node circle{fill:#fff;stroke:var(--navy);stroke-width:3.5}
+#map .node .num{font-size:20px;font-weight:700;fill:var(--navy)}
+#map .node.cur circle{fill:var(--accent)}
+#map .node.cur .nm{fill:var(--accent)}
+#map .node.done circle{fill:var(--ok)}
+#map .sleep{stroke:#7a5532;stroke-width:16;stroke-dasharray:5 13}
+#map .rail{stroke:#d8dcea;stroke-width:3}
+#map .loop{fill:none;stroke:var(--accent);stroke-width:3;stroke-dasharray:8 7;opacity:.85}
+#map .lp{font-size:14px;font-weight:700;fill:var(--accent)}
+#hero{transition:transform 1.3s cubic-bezier(.45,0,.25,1)}
+#map .st{animation:twinkle 3.5s ease-in-out infinite}
+@keyframes twinkle{0%,100%{opacity:.9}50%{opacity:.25}}
+
+/* ===== Cena ===== */
+#scene{position:absolute;left:48px;right:48px;top:272px;height:420px;background:var(--surface);border:4px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:20px 30px;overflow:hidden;transition:top .3s ease,height .3s ease}
+#stage.tall #map{opacity:0;pointer-events:none}
+#stage.tall #scene{top:80px;height:612px}
+.scene{display:none;height:100%;flex-direction:column;gap:12px}
+.scene.on{display:flex}
+.r{opacity:0;transform:translateY(8px);transition:opacity .35s ease,transform .35s ease}
+.r.on{opacity:1;transform:none}
+.label{font-family:var(--f-mono);font-size:16px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+.title{font-size:50px;font-weight:700;line-height:1.05;letter-spacing:-.01em}
+.note{font-size:22px;color:var(--dim)}
+.note b{color:var(--fg)}
+.fine{font-size:15px;color:var(--dim)}
+
+/* bilhete */
+.invite{display:grid;grid-template-columns:1fr 560px;gap:34px;align-items:center;height:100%}
+.invite .left{display:flex;flex-direction:column;gap:14px}
+.cast{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:6px}
+.cast div{display:flex;gap:10px;align-items:center;background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:8px 10px}
+.cast svg{width:62px;height:62px;flex:none;border-radius:50%;border:3px solid var(--ink);background:#2a3f8a}
+.cast b{display:block;font-size:18px}
+.cast span{display:block;font-size:15px;color:var(--dim);line-height:1.25}
+.ticket{background:var(--bg);border:3px dashed var(--accent);border-radius:16px;padding:18px 24px;transform:rotate(1.5deg)}
+.ticket .th{font-family:var(--f-mono);font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);border-bottom:2px dashed var(--line);padding-bottom:8px;margin-bottom:10px}
+.ticket dl{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;align-items:baseline}
+.ticket dt{font-family:var(--f-mono);font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.ticket dd{font-size:21px;font-weight:700;line-height:1.2}
+
+/* definições */
+.defs{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;flex:1;min-height:0}
+.def{background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:16px 20px;display:flex;flex-direction:column;gap:8px}
+.def h3{font-family:var(--f-mono);font-size:30px;color:var(--accent)}
+.def p{font-size:22px;line-height:1.32}
+.def .src{margin-top:auto;font-size:14px;color:var(--dim);font-family:var(--f-mono)}
+
+/* por que importa */
+.why{display:grid;grid-template-columns:1fr 1fr;gap:18px;flex:1;min-height:0}
+.panel{background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:12px 16px;display:flex;flex-direction:column;gap:6px}
+.panel h3{font-size:24px}
+.panel.bad h3{color:var(--no)} .panel.good h3{color:var(--ok)}
+.panel svg{width:100%;flex:1;min-height:0}
+.panel svg text{font-family:var(--f-body);font-size:17px;font-weight:700;fill:var(--fg)}
+.panel .cnt{font-size:20px;font-weight:700}
+.panel.bad .cnt{color:var(--no)} .panel.good .cnt{color:var(--ok)}
+.philo{display:flex;gap:10px}
+.philo span{flex:1;font-size:17px;background:var(--surface);border:2px solid var(--line);border-radius:10px;padding:6px 10px;line-height:1.25}
+.philo b{color:var(--ok)}
+.meltano{background:var(--case-soft);border:3px solid var(--case);border-radius:14px;padding:12px 18px;font-size:21px;line-height:1.3}
+.meltano b{color:var(--case)}
+
+/* objetivo */
+.goal{display:flex;flex-direction:column;justify-content:center;gap:24px;height:100%;padding:0 30px}
+.goal .big{font-size:44px;font-weight:700;line-height:1.2;text-wrap:balance}
+.goal .big b{color:var(--accent)}
+.goal ul{list-style:none;display:grid;gap:12px}
+.goal li{font-size:25px;padding-left:40px;position:relative}
+.goal li::before{content:"✓";position:absolute;left:0;color:var(--ok);font-weight:700}
+
+/* rota */
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{font-size:21px;font-weight:700;border:3px solid var(--line);border-radius:999px;padding:7px 16px;background:var(--bg)}
+.chip i{font-style:normal;font-family:var(--f-mono);font-size:16px;color:var(--accent);margin-right:8px}
+.chip small{font-family:var(--f-mono);font-size:14px;font-weight:400;color:var(--dim);margin-left:8px}
+
+/* faixa VendaJá */
+.case{background:var(--case-soft);border:3px solid var(--case);border-radius:14px;padding:10px 18px;display:flex;flex-direction:column;gap:4px;flex:none}
+.case > span:first-child{font-family:var(--f-mono);font-size:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--case)}
+.case b{font-size:21px;line-height:1.3}
+.case pre{font-family:var(--f-mono);font-size:15px;line-height:1.4;color:#e6f7fb;white-space:pre-wrap;word-break:break-all}
+.case .tag{font-size:15px;color:var(--dim)}
+
+/* estação */
+.phase{display:grid;grid-template-columns:450px 1fr;gap:24px;flex:1;min-height:0}
+.ask{display:flex;gap:16px;align-items:center;border-right:3px dashed var(--line);padding-right:20px}
+.ask .fig{width:132px;height:132px;flex:none}
+.ask .pk{font-family:var(--f-mono);font-size:14px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.ask .q{font-size:29px;font-weight:700;line-height:1.15;margin:4px 0 12px}
+.ask .pk.p{color:var(--ok)}
+.ask .pr{font-size:22px;font-weight:700;color:var(--ok);line-height:1.2;margin-top:3px}
+.tool{background:var(--bg);border:3px solid var(--accent);border-radius:14px;padding:12px 20px;display:flex;flex-direction:column;gap:6px;min-height:0}
+.tool .k{font-family:var(--f-mono);font-size:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+.tool h2{font-family:var(--f-mono);font-size:27px;line-height:1.1}
+.tool ul{list-style:none;display:grid;gap:4px}
+.tool li{font-size:19px;line-height:1.3;padding-left:20px;position:relative}
+.tool li::before{content:"▸";position:absolute;left:0;color:var(--accent)}
+.tool code{font-size:.92em;color:#ffe7a8}
+.tool .src{margin-top:auto;font-size:13px;color:var(--dim);font-family:var(--f-mono)}
+
+/* exercícios */
+.exq{font-size:29px;font-weight:700;line-height:1.2;text-wrap:balance}
+.exhelp{font-size:18px;color:var(--dim)}
+.opts{display:grid;gap:10px}
+.opt{display:flex;align-items:center;gap:16px;text-align:left;background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:12px 18px;font-size:22px;line-height:1.25}
+.opt i{flex:none;width:38px;height:38px;border-radius:50%;background:var(--accent);color:var(--navy);display:grid;place-items:center;font-style:normal;font-weight:700;border:3px solid var(--ink)}
+.opt:hover{border-color:#8090c8}
+.opt.chosen{border-color:#fff}
+.opt.right{border-color:var(--ok);background:var(--ok-soft)}
+.opt.wrong{border-color:var(--no);background:var(--no-soft)}
+.opt .m{margin-left:auto;font-size:17px;font-weight:700;white-space:nowrap}
+.opt.right .m{color:var(--ok)} .opt.wrong .m{color:var(--no)}
+.fb{border-radius:14px;padding:12px 18px;font-size:21px;line-height:1.35;background:var(--bg);border:3px dashed var(--line);color:var(--dim)}
+.fb.ok{border:3px solid var(--ok);background:var(--ok-soft);color:var(--fg)}
+.fb.no{border:3px solid var(--no);background:var(--no-soft);color:var(--fg)}
+.fb b{color:#fff}
+.fb .src{display:block;font-family:var(--f-mono);font-size:14px;color:var(--dim);margin-top:4px}
+.cls{display:grid;gap:7px}
+.row{display:grid;grid-template-columns:1fr auto;gap:4px 16px;align-items:center;background:var(--bg);border:3px solid var(--line);border-radius:12px;padding:7px 14px}
+.row.right{border-color:var(--ok)} .row.wrong{border-color:var(--no)}
+.row code{font-size:18px;color:#ffe7a8;word-break:break-all}
+.row .cb{display:flex;gap:8px}
+.row .cb button{font-size:16px;font-weight:700;background:var(--surface);border:3px solid var(--line);border-radius:10px;padding:5px 12px}
+.row .cb button.sel{background:var(--accent);color:var(--navy);border-color:var(--ink)}
+.row .rf{grid-column:1 / -1;font-size:17px;line-height:1.3}
+.row.right .rf b{color:var(--ok)} .row.wrong .rf b{color:var(--no)}
+.exbar{display:flex;gap:12px;align-items:center}
+.btn{font-size:19px;font-weight:700;color:var(--navy);background:var(--accent);border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);padding:8px 18px}
+.btn.alt{background:#cfd8ff}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.ord{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.ord h4{font-family:var(--f-mono);font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:6px;font-weight:700}
+.ord .list{display:grid;gap:8px;min-height:250px;align-content:start;background:var(--bg);border:3px dashed var(--line);border-radius:14px;padding:10px}
+.ord .it{text-align:left;font-family:var(--f-mono);font-size:16px;line-height:1.3;background:var(--surface);border:3px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;gap:10px;align-items:baseline}
+.ord .it i{font-style:normal;font-weight:700;color:var(--accent);flex:none}
+.ord .it.right{border-color:var(--ok)} .ord .it.wrong{border-color:var(--no)}
+
+/* mochila */
+.bag{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;flex:1;min-height:0}
+.bag .col{background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;transition:all .35s ease}
+.bag .ph{font-family:var(--f-mono);font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.bag svg{width:84px;height:84px}
+.bag .pp{font-size:16px;font-weight:700;color:var(--ok);line-height:1.25}
+.bag .it{font-family:var(--f-mono);font-size:17px;font-weight:700;line-height:1.25;color:#ffe7a8;margin-top:auto}
+.bag .sb{font-size:15px;color:var(--dim);line-height:1.3}
+.bag.picked .col{opacity:.55}
+.bag.picked .col.pick{opacity:1;border-color:var(--ok);background:var(--ok-soft);transform:translateY(-6px)}
+.three{font-size:21px;line-height:1.3;background:var(--ok-soft);border:3px solid var(--ok);border-radius:14px;padding:10px 18px}
+.three b{color:var(--ok)}
+
+/* placar */
+.end{display:grid;grid-template-columns:1fr 1fr;gap:24px;flex:1;min-height:0}
+.end .sc{font-size:62px;font-weight:700;color:var(--ok);line-height:1}
+.end ul{list-style:none;display:grid;gap:6px}
+.end li{display:flex;align-items:center;gap:12px;font-size:19px;background:var(--bg);border:3px solid var(--line);border-radius:12px;padding:6px 12px}
+.end li.ok{border-color:var(--ok)} .end li.no{border-color:var(--no)}
+.end li .mk{font-weight:700;width:24px} .end li.ok .mk{color:var(--ok)} .end li.no .mk{color:var(--no)}
+.end li button{margin-left:auto;font-size:15px;font-weight:700;background:var(--surface);border:2px solid var(--line);border-radius:8px;padding:4px 10px}
+.end .nxt{background:var(--case-soft);border:3px solid var(--case);border-radius:14px;padding:14px 18px;font-size:20px;line-height:1.35}
+.end .nxt b{color:var(--case)}
+.end .nxt code{color:#e6f7fb;font-size:16px}
+
+/* ===== Caixa de diálogo ===== */
+#dlg{position:absolute;left:48px;right:48px;top:706px;height:172px;z-index:30;background:#26315a;border:4px solid var(--ink);border-radius:20px;box-shadow:0 6px 0 var(--ink);display:flex;align-items:center;gap:22px;padding:0 20px}
+#dlg.desvio{background:#4a2530} #dlg.prazo{background:#4a3a1c}
+#face{width:132px;height:132px;flex:none;border-radius:50%;border:4px solid var(--ink);background:#2a3f8a}
+#dlg.desvio #face{background:#5a2530} #dlg.prazo #face{background:#5a4416}
+#face.pop{animation:pop .3s ease}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+#dlg.shake{animation:shake .4s ease}
+@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+#txt{flex:1;min-width:0}
+#who{font-size:17px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#cfd8ff;margin-bottom:6px}
+#dlg.desvio #who{color:var(--no)} #dlg.prazo #who{color:var(--accent)}
+#say{font-size:32px;font-weight:700;line-height:1.18;text-wrap:balance}
+#nav{display:flex;flex-direction:column;gap:10px;flex:none}
+#nav button{font-size:20px;font-weight:700;color:var(--navy);background:var(--accent);border:4px solid var(--ink);border-radius:14px;box-shadow:0 5px 0 var(--ink);padding:8px 16px;white-space:nowrap}
+#nav #bprev{background:#cfd8ff}
+#nav button:disabled{opacity:.35;cursor:default}
+#nav button:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+#nav .cnt{font-family:var(--f-mono);font-size:13px;color:#cfd8ff;text-align:center}
+#stage.arriving #dlg{display:none}
+
+/* ===== Telas cheias: abertura e viagem entre estações ===== */
+.full{position:absolute;inset:0;z-index:20;overflow:hidden;background:linear-gradient(#070b24 0%,#121d52 45%,#2b3a86 72%,#5a4f9c 100%);opacity:0;pointer-events:none;transition:opacity .5s ease}
+.full.on{opacity:1;pointer-events:auto}
+.full .star{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;animation:twinkle 3.5s ease-in-out infinite}
+.full .moon{position:absolute;right:90px;top:50px;width:110px;height:110px;border-radius:50%;background:#f6efcf;border:5px solid var(--navy);box-shadow:inset -24px -12px 0 #d9cfa4,0 0 0 24px rgba(246,239,207,.12)}
+.full .land{position:absolute;left:0;right:0;bottom:0;height:420px;width:1600px}
+.full .train{position:absolute;left:0;width:760px;bottom:236px;z-index:3}
+.full .train svg{width:100%;display:block}
+.full .hd{position:absolute;left:80px;top:64px;z-index:5}
+.outline{color:#fff;text-shadow:4px 0 var(--navy),-4px 0 var(--navy),0 4px var(--navy),0 -4px var(--navy),3px 3px var(--navy),-3px 3px var(--navy),3px -3px var(--navy),-3px -3px var(--navy),0 9px 0 var(--navy)}
+#arrival .hd .label{color:#cfd8ff;font-size:18px}
+#arrival .hd .title{font-size:84px;margin:10px 0 14px}
+#arrival .hd .sub{font-size:26px;max-width:900px;line-height:1.3;color:#e8ecff}
+#arrival .cta{position:absolute;left:80px;top:396px;z-index:6;font-size:32px;font-weight:700;color:var(--navy);background:var(--accent);border:5px solid var(--navy);border-radius:18px;box-shadow:0 7px 0 var(--navy);padding:12px 30px}
+#arrival .hint{position:absolute;left:84px;top:490px;z-index:6;font-size:19px;color:#e8ecff}
+#arrival.on .train{animation:arrive 6s cubic-bezier(.15,.6,.25,1) forwards}
+@keyframes arrive{from{transform:translateX(-820px)}to{transform:translateX(780px)}}
+#travel .hd .label{color:#cfd8ff;font-size:20px}
+#travel .hd .title{font-size:96px;line-height:1;margin:8px 0 10px}
+#travel .hd .term{font-family:var(--f-mono);font-size:28px;color:#ffe7a8}
+#travel .hd .pr{display:inline-block;margin-top:16px;background:var(--accent);color:var(--navy);border:5px solid var(--navy);border-radius:18px;box-shadow:0 7px 0 var(--navy);padding:10px 26px;font-size:36px;font-weight:700;opacity:0}
+#travel.on .pr{animation:fadein .5s ease 1.2s forwards}
+@keyframes fadein{to{opacity:1}}
+#travel.on .train{animation:cross 2.6s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes cross{from{transform:translateX(-780px)}to{transform:translateX(260px)}}
+#travel .stn{position:absolute;right:50px;bottom:234px;width:440px;z-index:2}
+#travel .stn svg{width:100%;display:block}
+#travel .stn text{font-family:var(--f-body);font-weight:700}
+
+#rotate{display:none;position:fixed;inset:0;z-index:999;background:#0b1030;color:#f4f6fd;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;padding:24px;font-family:var(--f-body)}
+#rotate svg{width:140px;height:140px}
+#rotate .ph{transform-origin:100px 100px;animation:turnphone 2.4s ease-in-out infinite}
+@keyframes turnphone{0%,25%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
+#rotate b{font-size:26px;line-height:1.2}
+#rotate span{font-size:17px;color:#cfd8ff;max-width:320px;line-height:1.4}
+@media (orientation:portrait) and (max-width:900px){#rotate{display:flex}}
+
+@media (prefers-reduced-motion:reduce){
+  #hero,.r,#scene,.bag .col{transition:none}
+  #face.pop,.stat.bump,#dlg.shake,.full .star,#map .st,#rotate .ph{animation:none}
+  #arrival.on .train{animation:none;transform:translateX(780px)}
+  #travel.on .train{animation:none;transform:translateX(260px)}
+  #travel.on .pr{animation:none;opacity:1}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<!-- Lia, a maquinista (guia) -->
+<symbol id="c-lia" viewBox="0 0 100 100">
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" d="M12 104c0-24 16-37 38-37s38 13 38 37z" fill="#2f5fa8"/><path d="M50 67c22 0 38 13 38 37H62c2-14-2-28-12-37z" fill="#264d8a"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" d="M33 76v28M67 76v28" fill="none"/><circle cx="33" cy="80" r="2.6" fill="#ffcf5a" stroke="#1a2238" stroke-width="1.4"/><circle cx="67" cy="80" r="2.6" fill="#ffcf5a" stroke="#1a2238" stroke-width="1.4"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" d="M38 68l12 12l12-12l-4-6H42z" fill="#e2673b"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" d="M26 52c-6-24 8-38 24-38s30 14 24 38c0 5-2 12-6 14H32c-4-2-6-9-6-14z" fill="#5a3a24"/>
+<ellipse stroke="#1a2238" stroke-width="2.6" cx="50" cy="47" rx="19" ry="21" fill="#e8b08a"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" d="M28 30c4-15 40-15 44 0v6H28z" fill="#4a6fd0"/>
+<path d="M36 18v18M44 15v21M52 15v21M60 16v20M67 21v15" stroke="#f6f8fd" stroke-width="2.6"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" d="M28 30c4-15 40-15 44 0v6H28z" fill="none"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" d="M24 36h52c0 4-2 6-6 6H26z" fill="#27335f"/>
+<ellipse cx="42" cy="49" rx="3.2" ry="4.2" fill="#1a2238"><animate attributeName="ry" values="4.2;4.2;0.5;4.2;4.2" keyTimes="0;.46;.5;.54;1" dur="5s" repeatCount="indefinite"/></ellipse>
+<ellipse cx="58" cy="49" rx="3.2" ry="4.2" fill="#1a2238"><animate attributeName="ry" values="4.2;4.2;0.5;4.2;4.2" keyTimes="0;.46;.5;.54;1" dur="5s" repeatCount="indefinite"/></ellipse>
+<circle cx="43.2" cy="47.4" r="1.1" fill="#fff"/><circle cx="59.2" cy="47.4" r="1.1" fill="#fff"/>
+<path d="M43 57q7 6 14 0" fill="none" stroke="#1a2238" stroke-width="2.4" stroke-linecap="round"/>
+</symbol>
+<!-- Desvio (antagonista): uma chave de trilho com cara de encrenca -->
+<symbol id="c-desvio" viewBox="0 0 100 100">
+<path d="M8 96L92 44M8 44l84 52" stroke="#8a93b0" stroke-width="7" stroke-linecap="round"/>
+<path d="M50 30L66 8" stroke="#1a2238" stroke-width="7" stroke-linecap="round"/><path d="M50 30L66 8" stroke="#ffcf5a" stroke-width="3.4" stroke-linecap="round"/>
+<circle cx="67" cy="8" r="6" fill="#ffcf5a" stroke="#1a2238" stroke-width="2.4"/>
+<circle cx="50" cy="60" r="30" fill="#ff6b5e" stroke="#1a2238" stroke-width="2.6"/>
+<path d="M28 70c8 14 36 14 44 0" fill="#d94a3f" opacity=".5"/>
+<ellipse cx="40" cy="56" rx="6" ry="7" fill="#fff" stroke="#1a2238" stroke-width="2"/><ellipse cx="60" cy="56" rx="6" ry="7" fill="#fff" stroke="#1a2238" stroke-width="2"/>
+<circle cx="43" cy="57" r="3" fill="#1a2238"/><circle cx="63" cy="57" r="3" fill="#1a2238"/>
+<path d="M31 45l13 6M69 45l-13 6" stroke="#1a2238" stroke-width="3.4" stroke-linecap="round"/>
+<path d="M38 71q12 9 24 0l-2 5q-10 6-20 0z" fill="#fff" stroke="#1a2238" stroke-width="2" stroke-linejoin="round"/>
+</symbol>
+<!-- Prazo (pressão) -->
+<symbol id="c-prazo" viewBox="0 0 100 100">
+<path stroke="#1a2238" stroke-width="2.6" stroke-linecap="round" d="M36 80v12M64 80v12"/><path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" d="M27 94c0-5 12-5 12 0zM61 94c0-5 12-5 12 0z" fill="#7a4a1c"/>
+<rect stroke="#1a2238" stroke-width="2.6" x="15" y="18" width="70" height="66" rx="10" fill="#f8cb5c"/><path d="M60 38h25v36c0 6-4 10-10 10H60z" fill="#e9b540"/>
+<path stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round" d="M15 28a10 10 0 0 1 10-10h50a10 10 0 0 1 10 10v10H15z" fill="#e2673b"/>
+<rect stroke="#1a2238" stroke-width="2.6" x="30" y="9" width="8" height="18" rx="4" fill="#f6f8fd"/><rect stroke="#1a2238" stroke-width="2.6" x="62" y="9" width="8" height="18" rx="4" fill="#f6f8fd"/>
+<text x="50" y="34" text-anchor="middle" font-family="Atkinson Hyperlegible,system-ui,sans-serif" font-weight="700" font-size="11" fill="#fff">SEXTA</text>
+<ellipse cx="39" cy="57" rx="5" ry="6" fill="#fff" stroke="#1a2238" stroke-width="2"/><ellipse cx="61" cy="57" rx="5" ry="6" fill="#fff" stroke="#1a2238" stroke-width="2"/><circle cx="40" cy="58" r="2.6" fill="#1a2238"/><circle cx="60" cy="58" r="2.6" fill="#1a2238"/>
+<path d="M30 47l14 5M70 47l-14 5" stroke="#1a2238" stroke-width="3" stroke-linecap="round"/><path d="M41 73q9-6 18 0" stroke="#1a2238" stroke-width="3" fill="none" stroke-linecap="round"/>
+</symbol>
+<!-- O trem: a locomotiva é o tap; os vagões são as mensagens, na ordem em que saem -->
+<symbol id="c-train" viewBox="0 0 420 130">
+<circle cx="394" cy="22" r="9" fill="#e7e9f0" opacity=".85"/><circle cx="408" cy="8" r="6" fill="#e7e9f0" opacity=".7"/>
+<g stroke="#1a2238" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<path d="M66 96h8M144 96h8M222 96h8M300 96h10" fill="none"/>
+<rect x="6" y="58" width="60" height="44" rx="6" fill="#e2673b"/><rect x="14" y="44" width="44" height="16" rx="4" fill="#c4502a"/>
+<rect x="74" y="54" width="70" height="48" rx="6" fill="#4f78e6"/>
+<rect x="152" y="54" width="70" height="48" rx="6" fill="#4f78e6"/>
+<rect x="230" y="54" width="70" height="48" rx="6" fill="#2fae74"/>
+<rect x="310" y="34" width="44" height="68" rx="5" fill="#ffcf5a"/>
+<rect x="306" y="26" width="52" height="11" rx="3" fill="#e2673b"/>
+<rect x="318" y="44" width="28" height="20" rx="3" fill="#7fd3ee"/>
+<rect x="380" y="34" width="14" height="26" fill="#566079"/>
+<rect x="352" y="58" width="56" height="44" rx="10" fill="#ffcf5a"/>
+<path d="M408 102h10l-10-18z" fill="#566079"/>
+<circle cx="404" cy="72" r="5" fill="#fff5c2"/>
+<g fill="#566079"><circle cx="22" cy="106" r="9"/><circle cx="50" cy="106" r="9"/><circle cx="92" cy="106" r="9"/><circle cx="126" cy="106" r="9"/><circle cx="170" cy="106" r="9"/><circle cx="204" cy="106" r="9"/><circle cx="248" cy="106" r="9"/><circle cx="282" cy="106" r="9"/><circle cx="328" cy="106" r="11"/><circle cx="362" cy="106" r="11"/><circle cx="394" cy="106" r="11"/></g>
+</g>
+<g font-family="Atkinson Hyperlegible Mono,ui-monospace,monospace" font-weight="700" font-size="13" fill="#fff" text-anchor="middle"><text x="36" y="86">STATE</text><text x="109" y="83">RECORD</text><text x="187" y="83">RECORD</text><text x="265" y="83">SCHEMA</text><text x="332" y="82" fill="#1a2238" font-size="13">TAP</text></g>
+</symbol>
+<!-- Figuras das estações -->
+<symbol id="f-1" viewBox="0 0 200 200"><g stroke="#1a2238" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M20 52h160v28a16 16 0 0 0 0 32v28H20v-28a16 16 0 0 0 0-32z" fill="#ffcf5a"/>
+<path d="M138 60v72" stroke-dasharray="6 9" fill="none"/>
+<path d="M42 78h74M42 98h58M42 118h66" fill="none" stroke-width="6"/>
+<circle cx="160" cy="96" r="9" fill="#e2673b"/></g>
+<text x="100" y="178" text-anchor="middle" font-family="Atkinson Hyperlegible Mono,ui-monospace,monospace" font-weight="700" font-size="24" fill="#ffe7a8">config.json</text></symbol>
+<symbol id="f-2" viewBox="0 0 200 200"><g stroke="#1a2238" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<rect x="34" y="28" width="112" height="146" rx="10" fill="#f7f1e1"/><rect x="64" y="16" width="52" height="24" rx="7" fill="#566079"/>
+<g fill="#4f78e6"><rect x="50" y="60" width="14" height="14" rx="3"/><rect x="50" y="92" width="14" height="14" rx="3"/><rect x="50" y="124" width="14" height="14" rx="3"/></g>
+<path d="M74 67h52M74 99h46M74 131h40" fill="none" stroke-width="6"/>
+<path d="M150 150l32 32" stroke-width="12"/><circle cx="134" cy="132" r="28" fill="#9fdcff" fill-opacity=".55"/></g></symbol>
+<symbol id="f-3" viewBox="0 0 200 200"><g stroke="#1a2238" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<rect x="34" y="28" width="132" height="150" rx="10" fill="#f7f1e1"/><rect x="70" y="16" width="60" height="24" rx="7" fill="#566079"/>
+<rect x="52" y="58" width="26" height="26" rx="5" fill="#fff"/><rect x="52" y="98" width="26" height="26" rx="5" fill="#fff"/><rect x="52" y="138" width="26" height="26" rx="5" fill="#fff"/>
+<path d="M90 71h56M90 111h50M90 151h44" fill="none" stroke-width="6"/></g>
+<path d="M56 70l8 8l16-18M56 110l8 8l16-18" stroke="#2f9e68" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="f-4" viewBox="0 0 200 200"><g stroke="#1a2238" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<rect x="30" y="88" width="140" height="62" rx="8" fill="#4f78e6"/>
+<rect x="52" y="64" width="40" height="28" rx="4" fill="#b06e42"/><rect x="100" y="58" width="48" height="34" rx="4" fill="#b06e42"/>
+<g fill="#566079"><circle cx="62" cy="158" r="13"/><circle cx="138" cy="158" r="13"/></g>
+<path d="M150 40l18 -18M150 40v24" fill="none"/><rect x="120" y="14" width="60" height="30" rx="5" fill="#2fae74"/></g>
+<text x="150" y="35" text-anchor="middle" font-family="Atkinson Hyperlegible Mono,ui-monospace,monospace" font-weight="700" font-size="14" fill="#fff">SCHEMA</text>
+<text x="100" y="128" text-anchor="middle" font-family="Atkinson Hyperlegible Mono,ui-monospace,monospace" font-weight="700" font-size="20" fill="#fff">RECORD</text></symbol>
+<symbol id="f-5" viewBox="0 0 200 200">
+<path d="M10 84H190" stroke="#7a5532" stroke-width="24" stroke-dasharray="6 12"/>
+<path d="M10 78H190M10 90H190" stroke="#ffcf5a" stroke-width="6"/>
+<path d="M70 84C110 84 120 150 190 150" stroke="#a9b3d1" stroke-width="6" fill="none" stroke-dasharray="10 8"/>
+<text x="186" y="62" text-anchor="end" font-family="Atkinson Hyperlegible Mono,ui-monospace,monospace" font-weight="700" font-size="22" fill="#ffe7a8">stdout</text>
+<text x="186" y="180" text-anchor="end" font-family="Atkinson Hyperlegible Mono,ui-monospace,monospace" font-weight="700" font-size="22" fill="#cfd8ff">stderr</text>
+<text x="34" y="60" text-anchor="middle" font-family="Atkinson Hyperlegible Mono,ui-monospace,monospace" font-weight="700" font-size="40" fill="#fff">|</text></symbol>
+<symbol id="f-6" viewBox="0 0 200 200"><g stroke="#1a2238" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M40 50v100c0 14 120 14 120 0V50" fill="#4f78e6"/>
+<ellipse cx="100" cy="50" rx="60" ry="16" fill="#7fa0f0"/>
+<path d="M40 84c0 14 120 14 120 0M40 118c0 14 120 14 120 0" fill="none"/>
+<circle cx="150" cy="148" r="28" fill="#45c486"/></g>
+<path d="M137 148l9 9l17-19" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="f-7" viewBox="0 0 200 200"><g stroke="#1a2238" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M44 20h112v152l-14-10l-14 10l-14-10l-14 10l-14-10l-14 10l-14-10l-14 10z" fill="#f7f1e1"/>
+<path d="M64 52h72M64 78h56M64 104h66M64 130h40" fill="none" stroke-width="6"/>
+<path d="M128 10h24v52l-12-10l-12 10z" fill="#e2673b"/></g></symbol>
+</defs></svg>
+
+<div id="rotate" role="status"><svg viewBox="0 0 200 200" aria-hidden="true"><g class="ph"><rect x="62" y="24" width="76" height="152" rx="14" fill="#ffcf5a" stroke="#1a2238" stroke-width="7"/><rect x="72" y="40" width="56" height="110" rx="4" fill="#1b2f6e"/><circle cx="100" cy="163" r="6" fill="#1a2238"/></g></svg><b>Vire o celular</b><span>O jogo do trem de carga Singer foi feito para a tela deitada.</span></div>
+
+<div id="stage">
+<script>
+/* Ajusta o palco de 1600x900 à tela assim que ele existe. */
+(function(){var s=document.getElementById('stage');
+ function f(){var k=Math.min(innerWidth/1600,innerHeight/900);s.style.transform='scale('+k+') translate(-50%,-50%)'}
+ f();addEventListener('resize',f);addEventListener('orientationchange',function(){setTimeout(f,250)});
+ if(window.visualViewport)visualViewport.addEventListener('resize',f);})();
+</script>
+
+  <div id="hud">
+    <div class="brand">O trem de carga Singer<span>Ponto 01 · jogo de autoestudo</span></div>
+    <span class="sp"></span>
+    <span class="stat stop" id="h-stop">Parada atual: embarque</span>
+    <span class="stat" id="h-bag">Mochila: 0 de 7 itens</span>
+    <span class="stat score" id="h-score">Exercícios certos: 0 de 7</span>
+    <button class="snd" id="snd" type="button" title="A tecla M liga ou desliga o som">Som: desligado até o primeiro toque</button>
+  </div>
+
+  <div id="map" aria-hidden="true">
+    <svg viewBox="0 0 1504 180">
+      <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1640"/><stop offset="1" stop-color="#2b3a86"/></linearGradient></defs>
+      <rect width="1504" height="180" fill="url(#sky)"/>
+      <g fill="#fff"><circle class="st" cx="120" cy="18" r="2"/><circle class="st" cx="420" cy="30" r="2" style="animation-delay:-1s"/><circle class="st" cx="760" cy="14" r="2" style="animation-delay:-2s"/><circle class="st" cx="1010" cy="26" r="2"/><circle class="st" cx="1330" cy="16" r="2" style="animation-delay:-1.6s"/><circle class="st" cx="610" cy="40" r="1.6" style="animation-delay:-.6s"/></g>
+      <path d="M0 110C120 70 220 96 330 84S560 60 700 88S960 66 1100 86S1360 62 1504 92V180H0z" fill="#1c2f6a"/>
+      <path d="M0 140C180 118 360 134 560 126S980 118 1200 130S1420 122 1504 128V180H0z" fill="#15245a"/>
+      <path class="loop" d="M1220 150V160H200V150"/>
+      <rect x="560" y="151" width="384" height="20" fill="#15245a"/>
+      <text class="lp" x="752" y="165" text-anchor="middle">↺ o recibo volta: a próxima execução parte do --state</text>
+      <line class="sleep" x1="30" y1="74" x2="1474" y2="74"/>
+      <line class="rail" x1="30" y1="69" x2="1474" y2="69"/><line class="rail" x1="30" y1="79" x2="1474" y2="79"/>
+      <g id="mapnodes"></g>
+      <g id="hero"><use href="#c-train" x="-75" y="-50" width="150" height="46"/></g>
+    </svg>
+  </div>
+
+  <div id="scene">
+    <!-- Bilhete de embarque -->
+    <div class="scene" id="s-ticket"><div class="invite">
+      <div class="left">
+        <p class="label">Antes de partir · bilhete de embarque</p>
+        <p class="title">O trem de carga Singer</p>
+        <p class="note">Como um programa que extrai dados e um que grava conversam sem se conhecer.</p>
+        <div class="cast">
+          <div><svg viewBox="0 0 100 100"><use href="#c-lia"/></svg><p><b>Lia, a maquinista</b><span>faz a pergunta de cada estação</span></p></div>
+          <div><svg viewBox="0 0 100 100" style="background:#5a2530"><use href="#c-desvio"/></svg><p><b>Desvio</b><span>conta o erro real que tira o trem do trilho</span></p></div>
+          <div><svg viewBox="0 0 100 100" style="background:#5a4416"><use href="#c-prazo"/></svg><p><b>Prazo</b><span>lembra que o relatório de vendas é sexta</span></p></div>
+        </div>
+      </div>
+      <div class="ticket">
+        <p class="th">Bilhete de embarque · ponto 01</p>
+        <dl>
+          <dt>Passageiro</dt><dd>Alan, estudando sozinho</dd>
+          <dt>Guia</dt><dd>Lia, a maquinista</dd>
+          <dt>Rota</dt><dd>7 estações, da Bilheteria ao Recibo</dd>
+          <dt>Destino</dt><dd>O banco de análise da VendaJá</dd>
+          <dt>Tesouro</dt><dd>Ligar qualquer tap a qualquer target sem perder pedido</dd>
+        </dl>
+      </div>
+    </div></div>
+
+    <!-- Definições -->
+    <div class="scene" id="s-defs">
+      <p class="label">Antes de partir · seis palavras de que a rota depende</p>
+      <div class="defs">
+        <div class="def r" data-r="1"><h3>tap</h3><p>O programa que <b>extrai</b>. Recebe a configuração (e um estado, se houver) e escreve um fluxo ordenado de mensagens.</p><p class="src">guia §2, Tap</p></div>
+        <div class="def r" data-r="1"><h3>target</h3><p>O programa que <b>grava</b>. Lê as mensagens e leva os dados ao destino: um arquivo CSV, um banco, uma planilha.</p><p class="src">guia §2, Target · §3, diagrama</p></div>
+        <div class="def r" data-r="2"><h3>stream</h3><p>O fluxo de uma entidade, como <b>pedidos</b>. Um tap pode emitir vários streams; cada RECORD pertence a um só.</p><p class="src">guia §2, Stream</p></div>
+        <div class="def r" data-r="2"><h3>mensagem</h3><p>Uma linha de JSON (JavaScript Object Notation). Com significado na especificação: <b>SCHEMA, RECORD e STATE</b>.</p><p class="src">guia §2 · §7, pergunta 1</p></div>
+        <div class="def r" data-r="3"><h3>stdout e stdin</h3><p>A saída padrão e a entrada padrão de um programa. O tap <b>escreve no stdout</b>; o target <b>lê do stdin</b>.</p><p class="src">guia §3, passos 3 e 4</p></div>
+        <div class="def r" data-r="3"><h3>pipe ( | )</h3><p>O cano do Unix que liga o stdout do tap ao stdin do target. Por isso <b>qualquer tap combina com qualquer target</b>.</p><p class="src">guia, frase de abertura · §1</p></div>
+      </div>
+    </div>
+
+    <!-- Por que importa -->
+    <div class="scene" id="s-why">
+      <p class="label">Antes de partir · por que isso importa</p>
+      <div class="why">
+        <div class="panel bad r" data-r="1"><h3>Sem um padrão: um script por par</h3>
+          <svg viewBox="0 0 640 230" role="img" aria-label="Três origens ligadas a dois destinos por seis scripts diferentes">
+            <g stroke="#ff8f85" stroke-width="3" fill="none"><path d="M200 40L440 70M200 40L440 170M200 115L440 70M200 115L440 170M200 190L440 70M200 190L440 170"/></g>
+            <g fill="#2b3660" stroke="#0b0f1c" stroke-width="3"><rect x="10" y="18" width="190" height="44" rx="8"/><rect x="10" y="93" width="190" height="44" rx="8"/><rect x="10" y="168" width="190" height="44" rx="8"/><rect x="440" y="48" width="190" height="44" rx="8"/><rect x="440" y="148" width="190" height="44" rx="8"/></g>
+            <text x="105" y="46" text-anchor="middle">Banco multilojas</text><text x="105" y="121" text-anchor="middle">Gateway de pagamento</text><text x="105" y="196" text-anchor="middle">API da plataforma</text>
+            <text x="535" y="76" text-anchor="middle">Banco de análise</text><text x="535" y="176" text-anchor="middle">Arquivo CSV</text>
+          </svg>
+          <p class="cnt">3 origens × 2 destinos = 6 scripts para escrever e manter</p></div>
+        <div class="panel good r" data-r="2"><h3>Com o Singer: duas metades que se encaixam</h3>
+          <svg viewBox="0 0 640 230" role="img" aria-label="Três taps escrevem mensagens Singer que dois targets leem">
+            <g stroke="#5fe0a0" stroke-width="3" fill="none"><path d="M200 40L270 115M200 115H270M200 190L270 115M370 115L440 70M370 115L440 170"/></g>
+            <g fill="#2b3660" stroke="#0b0f1c" stroke-width="3"><rect x="10" y="18" width="190" height="44" rx="8"/><rect x="10" y="93" width="190" height="44" rx="8"/><rect x="10" y="168" width="190" height="44" rx="8"/><rect x="440" y="48" width="190" height="44" rx="8"/><rect x="440" y="148" width="190" height="44" rx="8"/></g>
+            <rect x="270" y="88" width="100" height="54" rx="27" fill="#173a2c" stroke="#5fe0a0" stroke-width="3"/>
+            <text x="320" y="111" text-anchor="middle" style="font-size:14px">mensagens</text><text x="320" y="129" text-anchor="middle" style="font-size:14px">Singer</text>
+            <text x="105" y="46" text-anchor="middle">tap do multilojas</text><text x="105" y="121" text-anchor="middle">tap do gateway</text><text x="105" y="196" text-anchor="middle">tap da API</text>
+            <text x="535" y="76" text-anchor="middle">target do banco</text><text x="535" y="176" text-anchor="middle">target-csv</text>
+          </svg>
+          <p class="cnt">Cada origem escreve só o tap; cada destino, só o target</p>
+          <div class="philo"><span><b>Unix:</b> compõe com pipes, sem daemons</span><span><b>JSON:</b> JSON Schema dá os tipos</span><span><b>Eficiente:</b> guarda estado para o incremental</span></div>
+        </div>
+      </div>
+      <p class="meltano r" data-r="3"><b>O Meltano (ponto 02) usa Singer por baixo:</b> chama os extratores de “Singer taps” e os carregadores de “Singer targets”. Entender as mensagens é o que permite depurar um pipeline do Meltano quando ele falha. <span class="fine">guia §1</span></p>
+    </div>
+
+    <!-- Objetivo -->
+    <div class="scene" id="s-goal"><div class="goal">
+      <p class="label">Antes de partir · o objetivo desta viagem em uma frase</p>
+      <p class="big">Ao chegar ao fim da linha, você <b>explica como um tap e um target conversam por mensagens JSON</b> e <b>monta o pipe que copia os pedidos da VendaJá</b> para o banco de análise sem perder pedido.</p>
+      <ul>
+        <li>Dizer o que cada mensagem carrega: SCHEMA, RECORD e STATE.</li>
+        <li>Montar a execução: configuração, catálogo, pipe e estado.</li>
+        <li>Explicar por que o state.json sai do target, e não do tap.</li>
+      </ul>
+    </div></div>
+
+    <!-- Rota -->
+    <div class="scene" id="s-route">
+      <p class="label">A rota · sete estações na ordem de uma execução</p>
+      <p class="title">Da Bilheteria ao Recibo</p>
+      <div class="chips r" data-r="1" id="routechips"></div>
+      <div class="case r" data-r="1"><span>A carga desta viagem · na VendaJá</span><b>Pedidos, pagamentos e lojas saem do banco multilojas e chegam ao banco de análise, o modelo de leitura. O pipeline roda num cluster e é entregue por GitOps.</b></div>
+      <p class="note r" data-r="2">Em cada estação: <b>uma pergunta</b>, <b>um princípio</b>, <b>um item para a mochila</b>, <b>o caso VendaJá</b> e <b>um exercício</b>.</p>
+    </div>
+
+    <!-- Estação 1 -->
+    <div class="scene" id="s-st1">
+      <div class="phase">
+        <div class="ask"><svg class="fig" viewBox="0 0 200 200"><use href="#f-1"/></svg><div><p class="pk">Pergunta da estação 1</p><p class="q">Com que credencial e desde quando o trem parte?</p><p class="pk p">Princípio</p><p class="pr">Configuração é a passagem: credencial e ponto de partida</p></div></div>
+        <div class="tool r" data-r="1"><p class="k">Vai para a mochila · item 1</p><h2>config.json</h2>
+          <ul><li>Os parâmetros de que o tap precisa para puxar dados da origem; tipicamente, as credenciais.</li>
+          <li>Recomendados: <code>start_date</code> (até onde voltar no primeiro sync, em RFC 3339) e <code>user_agent</code> (contato para o dono da API).</li>
+          <li>Token renovado durante a execução? O tap grava a mudança de volta no arquivo.</li></ul>
+          <p class="src">guia §2, config.json</p></div>
+      </div>
+      <div class="case r" data-r="2"><span>Na VendaJá</span><b>O tap do banco multilojas recebe a credencial de leitura e <code>"start_date": "2024-01-01T00:00:00Z"</code>. No Git vai o config sem segredo; a credencial fica fora dele.</b><span class="tag">guia §2, config.json · §6, ponto 05 (GitOps)</span></div>
+    </div>
+
+    <!-- Estação 2 -->
+    <div class="scene" id="s-st2">
+      <div class="phase">
+        <div class="ask"><svg class="fig" viewBox="0 0 200 200"><use href="#f-2"/></svg><div><p class="pk">Pergunta da estação 2</p><p class="q">O que esta origem tem para levar?</p><p class="pk p">Princípio</p><p class="pr">Antes de carregar, saber o que existe</p></div></div>
+        <div class="tool r" data-r="1"><p class="k">Vai para a mochila · item 2</p><h2>--discover e catalog.json</h2>
+          <ul><li><code>tap --config CONFIG --discover &gt; catalog.json</code></li>
+          <li>O catálogo é um objeto com a chave <code>streams</code>: cada item tem <code>stream</code>, <code>tap_stream_id</code>, <code>schema</code> e, opcionalmente, <code>metadata</code>.</li>
+          <li>Taps antigos usam <code>properties.json</code> e <code>--properties</code> no lugar de <code>catalog.json</code> e <code>--catalog</code>.</li></ul>
+          <p class="src">guia §2, Catálogo · §3, passo 1</p></div>
+      </div>
+      <div class="case r" data-r="2"><span>Na VendaJá</span><b>O discover do banco multilojas lista os streams <code>pedidos</code>, <code>pagamentos</code> e <code>lojas</code>, cada um com o seu JSON Schema.</b><span class="tag">aplicação do guia §2, Catálogo</span></div>
+    </div>
+
+    <!-- Estação 3 -->
+    <div class="scene" id="s-st3">
+      <div class="phase">
+        <div class="ask"><svg class="fig" viewBox="0 0 200 200"><use href="#f-3"/></svg><div><p class="pk">Pergunta da estação 3</p><p class="q">Quais streams embarcam, e de que jeito?</p><p class="pk p">Princípio</p><p class="pr">Só viaja o que foi marcado</p></div></div>
+        <div class="tool r" data-r="1"><p class="k">Vai para a mochila · item 3</p><h2>selected e replication-method</h2>
+          <ul><li><code>selected: true</code> marca o stream ou campo para viajar. Pela doc, nada vem marcado por padrão.</li>
+          <li><code>FULL_TABLE</code>: todos os registros desde o <code>start_date</code>, em toda execução.</li>
+          <li><code>INCREMENTAL</code>: só o novo ou alterado, guiado pela <code>replication-key</code> (por exemplo, <code>updated_at</code>).</li></ul>
+          <p class="src">guia §2, Metadata e Replicação · §5, item 7</p></div>
+      </div>
+      <div class="case r" data-r="2"><span>Na VendaJá</span><b><code>pedidos</code> e <code>pagamentos</code>: <code>selected: true</code>, <code>INCREMENTAL</code> por <code>updated_at</code>. <code>lojas</code>: se a tabela não tiver data de atualização, vai em <code>FULL_TABLE</code>, porque sem ela não há estado a salvar.</b><span class="tag">guia §2, Replicação · §5, item 3</span></div>
+    </div>
+
+    <!-- Estação 4 -->
+    <div class="scene" id="s-st4">
+      <div class="phase">
+        <div class="ask"><svg class="fig" viewBox="0 0 200 200"><use href="#f-4"/></svg><div><p class="pk">Pergunta da estação 4</p><p class="q">Como a carga vai escrita para qualquer destino entender?</p><p class="pk p">Princípio</p><p class="pr">Primeiro a ficha do vagão, depois a carga</p></div></div>
+        <div class="tool r" data-r="1"><p class="k">Vai para a mochila · item 4</p><h2>SCHEMA, RECORD e STATE</h2>
+          <ul><li><b>SCHEMA</b>: <code>stream</code>, <code>schema</code> (JSON Schema) e <code>key_properties</code>, a chave primária.</li>
+          <li><b>RECORD</b>: <code>stream</code> e <code>record</code>, o dado; <code>time_extracted</code> é opcional.</li>
+          <li><b>STATE</b>: só <code>value</code>; o que vai dentro é o tap quem decide.</li>
+          <li>RECORD sem SCHEMA anterior do stream é tratado como sem schema.</li></ul>
+          <p class="src">guia §2, mensagens SCHEMA, RECORD e STATE</p></div>
+      </div>
+      <div class="case r" data-r="2"><span>Na VendaJá · o stream pedidos, uma mensagem por linha</span><pre>{"type":"SCHEMA","stream":"pedidos","key_properties":["id"],"schema":{"type":"object","properties":{"id":{"type":"integer"}}}}
+{"type":"RECORD","stream":"pedidos","record":{"id":1001,"loja_id":7,"status":"pago"}}
+{"type":"STATE","value":{"bookmarks":{"pedidos":{"last_record":"2026-12-10T23:59:00Z"}}}}</pre></div>
+    </div>
+
+    <!-- Estação 5 -->
+    <div class="scene" id="s-st5">
+      <div class="phase">
+        <div class="ask"><svg class="fig" viewBox="0 0 200 200"><use href="#f-5"/></svg><div><p class="pk">Pergunta da estação 5</p><p class="q">Por onde a carga corre, e por onde vai todo o resto?</p><p class="pk p">Princípio</p><p class="pr">Um trilho só para carga</p></div></div>
+        <div class="tool r" data-r="1"><p class="k">Vai para a mochila · item 5</p><h2>tap | target, stdout limpo</h2>
+          <ul><li>No <code>stdout</code>, só mensagens Singer, uma por linha.</li>
+          <li>Logs e as linhas <code>INFO METRIC</code> vão para o <code>stderr</code>.</li>
+          <li>Código de saída zero: sucesso. Diferente de zero: falha.</li>
+          <li>Um ambiente virtual para o tap e outro para o target.</li></ul>
+          <p class="src">guia §3, passo 3 · §2, METRIC · §5, itens 5 e 6</p></div>
+      </div>
+      <div class="case r" data-r="2"><span>Na VendaJá · nomes de programa fictícios</span><pre>tap-vendaja --config tap_config.json --catalog catalog.json --state state.json | target-analise --config target_config.json &gt;&gt; state.json</pre><span class="tag">No cluster, o código de saída é o que um Job de contêiner entende (guia §6, ponto 04).</span></div>
+    </div>
+
+    <!-- Estação 6 -->
+    <div class="scene" id="s-st6">
+      <div class="phase">
+        <div class="ask"><svg class="fig" viewBox="0 0 200 200"><use href="#f-6"/></svg><div><p class="pk">Pergunta da estação 6</p><p class="q">O que o target faz antes de dizer que a carga chegou?</p><p class="pk p">Princípio</p><p class="pr">Conferir antes de descarregar</p></div></div>
+        <div class="tool r" data-r="1"><p class="k">Vai para a mochila · item 6</p><h2>o target</h2>
+          <ul><li>Lê linhas do <code>stdin</code> e processa SCHEMA, RECORD e STATE.</li>
+          <li>Valida cada registro contra o schema do stream.</li>
+          <li>Achata campos aninhados quando o destino exige.</li>
+          <li>Escreve o STATE no <code>stdout</code> <b>só depois</b> de processar todos os dados que vieram antes dele.</li></ul>
+          <p class="src">guia §2, Target · §3, passo 4</p></div>
+      </div>
+      <div class="case r" data-r="2"><span>Na VendaJá</span><b>O target grava pedidos, pagamentos e lojas no banco de análise: o modelo de leitura, separado do banco multilojas onde as vendas são escritas.</b><span class="tag">guia §6, ponto 06 (separar leitura de escrita)</span></div>
+    </div>
+
+    <!-- Estação 7 -->
+    <div class="scene" id="s-st7">
+      <div class="phase">
+        <div class="ask"><svg class="fig" viewBox="0 0 200 200"><use href="#f-7"/></svg><div><p class="pk">Pergunta da estação 7</p><p class="q">Amanhã, o trem parte de onde?</p><p class="pk p">Princípio</p><p class="pr">O recibo diz de onde partir amanhã</p></div></div>
+        <div class="tool r" data-r="1"><p class="k">Vai para a mochila · item 7</p><h2>state.json e --state</h2>
+          <ul><li><code>&gt;&gt; state.json</code> acumula a saída do target; <code>tail -1</code> guarda só o último estado.</li>
+          <li>O arquivo tem o formato do <code>value</code> do STATE; a convenção é <code>bookmarks</code>, um por stream.</li>
+          <li>Próxima execução: <code>--state state.json</code>. O <code>start_date</code> só vale no primeiro sync.</li></ul>
+          <p class="src">guia §2, state.json · §3, passo 5 · §5, item 4</p></div>
+      </div>
+      <div class="case r" data-r="2"><span>Na VendaJá</span><pre>{"bookmarks":{"pedidos":{"last_record":"2026-12-10T23:59:00Z"},"pagamentos":{"last_record":"2026-12-10T23:58:12Z"}}}</pre><span class="tag">No cluster, o pod é efêmero: o state.json precisa ficar fora dele, ou some junto (guia §6, ponto 04).</span></div>
+    </div>
+
+    <!-- Exercício (montado pelo script) -->
+    <div class="scene" id="s-ex"></div>
+
+    <!-- Mochila -->
+    <div class="scene" id="s-bag">
+      <p class="label">Fim da linha · a mochila completa, um item por estação</p>
+      <div class="bag" id="bag"></div>
+      <p class="three r" data-r="1"><b>Comece por três:</b> as três mensagens (estação 4), o catálogo com <code>selected</code> (estação 3) e o estado salvo da saída do target (estação 6). O resto entra quando o pipeline pedir.</p>
+    </div>
+
+    <!-- Placar -->
+    <div class="scene" id="s-end"></div>
+  </div>
+
+  <div id="dlg">
+    <svg id="face" viewBox="0 0 100 100" aria-hidden="true"><use id="faceuse" href="#c-lia"/></svg>
+    <div id="txt" aria-live="polite"><p id="who"></p><p id="say"></p></div>
+    <div id="nav"><button id="bnext" type="button">Próximo ▶</button><button id="bprev" type="button">◀ Anterior</button><p class="cnt" id="bcount"></p></div>
+  </div>
+
+  <div class="full" id="arrival">
+    <i class="star" style="left:620px;top:120px"></i><i class="star" style="left:980px;top:60px;animation-delay:-1s"></i><i class="star" style="left:1220px;top:210px;animation-delay:-2s"></i><i class="star" style="left:1380px;top:300px;animation-delay:-.5s"></i><i class="star" style="left:860px;top:260px;animation-delay:-2.6s"></i><i class="star" style="left:1100px;top:340px;animation-delay:-1.4s"></i>
+    <div class="moon"></div>
+    <svg class="land" viewBox="0 0 1600 420" preserveAspectRatio="none" aria-hidden="true"><path d="M0 120C200 60 360 110 520 90S860 40 1040 90S1380 50 1600 80V420H0z" fill="#1c4a52"/><path d="M0 200C260 170 520 196 800 186S1300 170 1600 190V420H0z" fill="#16384a"/><rect y="186" width="1600" height="16" fill="#7a5532"/><path d="M0 182H1600M0 194H1600" stroke="#d8dcea" stroke-width="4"/><rect y="202" width="1600" height="218" fill="#0f2633"/></svg>
+    <div class="train"><svg viewBox="0 0 420 130" aria-hidden="true"><use href="#c-train"/></svg></div>
+    <div class="hd">
+      <p class="label">Ponto 01 do laboratório de plataforma de dados · jogo de autoestudo</p>
+      <p class="title outline">O trem de carga Singer</p>
+      <p class="sub">Como um extrator (tap) e um carregador (target) conversam sem se conhecer, levando os pedidos da VendaJá até o banco de análise.</p>
+    </div>
+    <button class="cta" id="cta" type="button">▶ Começar a viagem</button>
+    <p class="hint">Avance com a seta → ou o botão Próximo. A tecla M liga e desliga o som.</p>
+  </div>
+
+  <div class="full" id="travel">
+    <i class="star" style="left:720px;top:90px"></i><i class="star" style="left:1010px;top:150px;animation-delay:-1s"></i><i class="star" style="left:1280px;top:60px;animation-delay:-2s"></i><i class="star" style="left:860px;top:220px;animation-delay:-.7s"></i>
+    <div class="moon"></div>
+    <svg class="land" viewBox="0 0 1600 420" preserveAspectRatio="none" aria-hidden="true"><path d="M0 120C200 60 360 110 520 90S860 40 1040 90S1380 50 1600 80V420H0z" fill="#1c4a52"/><path d="M0 200C260 170 520 196 800 186S1300 170 1600 190V420H0z" fill="#16384a"/><rect y="186" width="1600" height="16" fill="#7a5532"/><path d="M0 182H1600M0 194H1600" stroke="#d8dcea" stroke-width="4"/><rect y="202" width="1600" height="218" fill="#0f2633"/></svg>
+    <div class="stn"><svg viewBox="0 0 440 300" aria-hidden="true">
+      <g stroke="#1a2238" stroke-width="5" stroke-linejoin="round">
+        <path d="M20 120L220 50L420 120z" fill="#e2673b"/>
+        <rect x="50" y="120" width="340" height="150" fill="#f7f1e1"/>
+        <rect x="90" y="170" width="70" height="100" fill="#7fd3ee"/><rect x="280" y="170" width="70" height="60" fill="#7fd3ee"/>
+        <rect x="0" y="270" width="440" height="30" fill="#566079"/>
+        <rect x="120" y="70" width="200" height="56" rx="10" fill="#ffcf5a"/>
+      </g>
+      <text id="stnnum" x="220" y="108" text-anchor="middle" font-size="34" fill="#1a2238">1</text>
+    </svg></div>
+    <div class="train"><svg viewBox="0 0 420 130" aria-hidden="true"><use href="#c-train"/></svg></div>
+    <div class="hd">
+      <p class="label" id="tvlab">Estação 1 de 7</p>
+      <p class="title outline" id="tvname">Bilheteria</p>
+      <p class="term" id="tvterm">config.json</p>
+      <p class="pr" id="tvpr">Princípio</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var KEY='lab-data-platform:01-singer:jogo:v1';
+  var NAMES={lia:'Lia, a maquinista',desvio:'Desvio, o erro que tira o trem do trilho',prazo:'Prazo, do relatório de vendas'};
+
+  // Paradas do mapa: 0 embarque, 1 a 7 estações, 8 fim da linha.
+  var ST=[
+    {n:'Embarque',t:'antes de partir'},
+    {n:'Bilheteria',t:'config.json',p:'Configuração é a passagem: credencial e ponto de partida',item:'config.json',sub:'credencial, start_date e user_agent'},
+    {n:'Inventário',t:'catalog.json',p:'Antes de carregar, saber o que existe',item:'--discover e catalog.json',sub:'streams com schema e metadata'},
+    {n:'Manifesto',t:'selected',p:'Só viaja o que foi marcado',item:'selected e replication-method',sub:'FULL_TABLE ou INCREMENTAL'},
+    {n:'Vagões',t:'mensagens',p:'Primeiro a ficha do vagão, depois a carga',item:'SCHEMA, RECORD e STATE',sub:'uma mensagem JSON por linha'},
+    {n:'Trilho',t:'stdout | stdin',p:'Um trilho só para carga',item:'tap | target com stdout limpo',sub:'log e métrica no stderr'},
+    {n:'Destino',t:'target',p:'Conferir antes de descarregar',item:'o target',sub:'valida, grava e só então repete o STATE'},
+    {n:'Recibo',t:'state.json',p:'O recibo diz de onde partir amanhã',item:'state.json e --state',sub:'>> state.json e tail -1; um bookmark por stream'},
+    {n:'Fim da linha',t:'mochila completa'}
+  ];
+  var POS=[60,200,370,540,710,880,1050,1220,1430];
+  var PICK=[3,4,6];
+
+  // Roteiro: cada beat é uma fala. scene/rev = cena e quantos blocos aparecem; st = parada no mapa;
+  // bag = itens na mochila; travel = tela de chegada à estação; ex = exercício; pick = três em destaque.
+  var B=[
+    {arrive:true,st:0,scene:'ticket',rev:0,who:'lia',text:'Todos a bordo: hoje o trem leva os pedidos da VendaJá até o banco de análise.'},
+    {scene:'ticket',rev:0,who:'lia',text:'Este é o seu bilhete de embarque. Confira quem viaja com você e a rota.'},
+    {scene:'defs',rev:1,who:'lia',text:'Antes de partir, seis palavras. Tap é o programa que extrai; target, o que grava.'},
+    {rev:2,who:'lia',text:'Stream é o fluxo de uma entidade, como pedidos. Cada coisa que viaja é uma mensagem JSON numa linha.'},
+    {rev:3,who:'lia',text:'O tap escreve no stdout; o target lê do stdin. O pipe liga um ao outro, e só isso os une.'},
+    {scene:'why',rev:1,who:'lia',text:'Por que isso importa? Sem um padrão, cada par origem e destino vira um script próprio.'},
+    {rev:2,who:'lia',text:'Com o Singer, quem lê escreve só o tap, quem grava escreve só o target, e qualquer par combina.'},
+    {who:'prazo',text:'Estudar protocolo agora? O relatório de vendas é sexta.'},
+    {rev:3,who:'lia',text:'O Meltano roda taps e targets Singer por baixo. Quando o pipeline falhar na quinta, são estas mensagens que você vai ler.'},
+    {scene:'goal',rev:0,who:'lia',text:'O objetivo desta viagem, em uma frase.'},
+    {scene:'route',rev:1,who:'lia',text:'A rota: sete estações, na mesma ordem de uma execução de verdade.'},
+    {rev:2,who:'lia',text:'Em cada estação: uma pergunta, um princípio, um item para a mochila e um exercício.'},
+    {who:'desvio',text:'E eu sou o Desvio. Em cada estação, conto um erro real que tira o trem do trilho.'},
+
+    {travel:1,st:1,scene:'st1',rev:0,who:'lia',text:'Com que credencial e desde quando o trem parte?'},
+    {rev:1,bag:1,who:'lia',text:'Configuração é a passagem: credencial e ponto de partida. Primeiro item para a mochila.'},
+    {rev:2,who:'lia',text:'Na VendaJá: o tap do banco multilojas recebe a credencial de leitura e o start_date. No Git, só o config sem segredo.'},
+    {who:'desvio',text:'Eu escrevo o start_date como 2024-01-01 00:00:00, sem fuso. De que hora eu falo? Ninguém sabe.'},
+    {scene:'ex',ex:'ex1',who:'lia',text:'Exercício: qual start_date vai no config.json da VendaJá?'},
+
+    {travel:2,st:2,scene:'st2',rev:0,who:'lia',text:'O que esta origem tem para levar?'},
+    {rev:1,bag:2,who:'lia',text:'Antes de carregar, saber o que existe: com --discover, o tap lista os streams no catálogo.'},
+    {rev:2,who:'lia',text:'Na VendaJá: o discover do banco multilojas lista pedidos, pagamentos e lojas, cada um com seu schema.'},
+    {scene:'ex',ex:'ex2',who:'lia',text:'Exercício: quem escreve cada chave da metadata do catálogo?'},
+
+    {travel:3,st:3,scene:'st3',rev:0,who:'lia',text:'Quais streams embarcam, e de que jeito?'},
+    {rev:1,bag:3,who:'lia',text:'Só viaja o que foi marcado: selected escolhe o stream; replication-method diz como ele viaja.'},
+    {rev:2,who:'lia',text:'Na VendaJá: pedidos e pagamentos marcados, INCREMENTAL por updated_at. Lojas sem data de atualização vão em FULL_TABLE.'},
+    {who:'desvio',text:'Eu entrego o catálogo sem nenhum selected: true. O sync roda, termina, e não sai nenhum registro.'},
+    {scene:'ex',ex:'ex3',who:'lia',text:'Exercício: como trazer só os pagamentos novos ou alterados?'},
+
+    {travel:4,st:4,scene:'st4',rev:0,who:'lia',text:'Como a carga vai escrita para qualquer destino entender?'},
+    {rev:1,bag:4,who:'lia',text:'Primeiro a ficha do vagão, o SCHEMA; depois a carga, os RECORD; por fim o STATE.'},
+    {rev:2,who:'lia',text:'Na VendaJá: o stream pedidos, com key_properties id, viaja assim, uma mensagem por linha.'},
+    {who:'desvio',text:'Eu troco um campo do schema para integer sem subir a versão maior do tap. Quem lia ontem quebra hoje.'},
+    {scene:'ex',ex:'ex4',who:'lia',text:'Exercício: ponha as linhas do tap de pedidos na ordem certa.'},
+
+    {travel:5,st:5,scene:'st5',rev:0,who:'lia',text:'Por onde a carga corre, e por onde vai todo o resto?'},
+    {rev:1,bag:5,who:'lia',text:'Um trilho só para carga: no stdout, só mensagens Singer; log e métrica vão para o stderr.'},
+    {rev:2,who:'lia',text:'Na VendaJá: tap e target, cada um no seu ambiente virtual, ligados por um pipe. O código de saída diz se deu certo.'},
+    {who:'prazo',text:'Dois ambientes virtuais? Instala tudo num só e pronto. É sexta.'},
+    {who:'lia',text:'Num ambiente só, as dependências entram em conflito. A resposta oficial do FAQ é separar tap e target.'},
+    {who:'desvio',text:'Eu deixo um print() de depuração no stdout. O target tenta ler minha linha como JSON e quebra.'},
+    {scene:'ex',ex:'ex5',who:'lia',text:'Exercício: cada linha vai para o stdout ou para o stderr?'},
+
+    {travel:6,st:6,scene:'st6',rev:0,who:'lia',text:'O que o target faz antes de dizer que a carga chegou?'},
+    {rev:1,bag:6,who:'lia',text:'Conferir antes de descarregar: validar contra o schema, gravar e só então repetir o STATE.'},
+    {rev:2,who:'lia',text:'Na VendaJá: o target grava no banco de análise, o modelo de leitura, separado do banco onde as vendas são escritas.'},
+    {scene:'ex',ex:'ex6',who:'lia',text:'Exercício: de qual saída a VendaJá guarda o state.json?'},
+    {who:'desvio',text:'Eu salvo o STATE direto da saída do tap. Registro um progresso que nunca chegou ao banco de análise.'},
+
+    {travel:7,st:7,scene:'st7',rev:0,who:'lia',text:'Amanhã, o trem parte de onde?'},
+    {rev:1,bag:7,who:'lia',text:'O recibo diz de onde partir: o último STATE repetido pelo target vira o --state da próxima execução.'},
+    {rev:2,who:'lia',text:'Na VendaJá: um bookmark por stream. No cluster, o state.json mora fora do pod, ou some com ele.'},
+    {who:'desvio',text:'Eu salvo o estado cedo demais. O job cai, e os pedidos entre o estado e a queda nunca mais voltam.'},
+    {scene:'ex',ex:'ex7',who:'lia',text:'Exercício: se o job cair no meio, de que lado é melhor errar?'},
+
+    {st:8,scene:'bag',rev:0,who:'lia',text:'Fim da linha. Esta é a mochila completa da viagem.'},
+    {who:'prazo',text:'Sete itens até sexta? Assim o relatório de vendas não sai.'},
+    {pick:true,rev:1,who:'lia',text:'Comece por três: as três mensagens, o catálogo com selected e o estado salvo da saída do target.'},
+    {pick:true,rev:1,who:'lia',text:'Com os três, o pedido certo embarca, nada viaja sem querer e amanhã o trem sabe de onde partir.'},
+    {scene:'end',rev:0,who:'lia',text:'Seu placar e o próximo passo: rodar o exercício da seção 4 do guia, com printf e target-csv.'}
+  ];
+
+  // Exercícios. O feedback ensina o porquê, certo ou errado, e cita a seção do guia.
+  var EX={
+    ex1:{type:'mc',st:1,q:'O tap do banco multilojas da VendaJá vai rodar pela primeira vez. Qual valor vai no campo start_date do config.json?',opts:[
+      {t:'"2024-01-01 00:00:00"',ok:false,fb:'<b>Ainda não.</b> Esse é o exemplo “ruim” da própria documentação: data sem fuso. Quem lê não sabe de que hora você está falando.',src:'guia §5, item 10'},
+      {t:'"2024-01-01T00:00:00Z"',ok:true,fb:'<b>Certo.</b> RFC 3339 com fuso, de preferência UTC (o Z no fim). O start_date diz até onde voltar no primeiro sync.',src:'guia §2, config.json · §5, item 10'},
+      {t:'O id do último pedido que já foi copiado',ok:false,fb:'<b>Ainda não.</b> Isso é progresso, e progresso mora no estado (state.json), não na configuração. Depois do primeiro sync, quem manda é o bookmark.',src:'guia §2, state.json · §5, item 4'}]},
+    ex2:{type:'cls',st:2,q:'O discover gerou o catálogo dos pedidos. Quem escreve cada chave da metadata?',cats:['O tap, ao descobrir','Você ou uma ferramenta'],items:[
+      {t:'inclusion',c:0,fb:'O tap diz se o campo é available (pode ser escolhido), automatic (sempre sai) ou unsupported (o tap não entrega).'},
+      {t:'selected',c:1,fb:'Quem marca é um sistema externo: você, uma interface ou o Meltano. Nunca o tap.'},
+      {t:'valid-replication-keys',c:0,fb:'Descreve o que o tap aceita como marcador de progresso; quem sabe disso é o tap.'},
+      {t:'replication-method',c:1,fb:'No passo de seleção, você (ou uma ferramenta) escolhe o método ao editar o catálogo.'},
+      {t:'forced-replication-method',c:0,fb:'Também descreve o que o tap aceita: é o tap quem escreve.'}],src:'guia §2, Metadata do catálogo · §3, passo 2'},
+    ex3:{type:'mc',st:3,q:'O stream pagamentos vai rodar todo dia. Você quer que cada execução traga só o que é novo ou mudou. Qual configuração?',opts:[
+      {t:'replication-method: FULL_TABLE',ok:false,fb:'<b>Ainda não.</b> FULL_TABLE replica todos os registros desde o start_date em toda execução. Traz tudo de novo, todo dia.',src:'guia §2, Replicação'},
+      {t:'replication-method: INCREMENTAL, com replication-key: updated_at',ok:true,fb:'<b>Certo.</b> O tap guarda o bookmark no estado e, a cada sync, só traz o que foi criado ou alterado. O limite: um pagamento apagado na origem não aparece, porque o bookmark só enxerga o que mudou.',src:'guia §2, Replicação · §5, item 3'},
+      {t:'selected: false, para o sync ficar leve',ok:false,fb:'<b>Ainda não.</b> Com selected: false o stream nem embarca. Um catálogo sem nada marcado pode terminar a execução sem nenhum registro.',src:'guia §5, item 7'}]},
+    ex4:{type:'ord',st:4,q:'Ponha na ordem em que o tap de pedidos escreve estas linhas no stdout.',items:[
+      {t:'{"type":"STATE","value":{"bookmarks":{"pedidos":{...}}}}',rank:2},
+      {t:'{"type":"RECORD","stream":"pedidos","record":{"id":1001}}',rank:1},
+      {t:'{"type":"SCHEMA","stream":"pedidos","key_properties":["id"]}',rank:0},
+      {t:'{"type":"RECORD","stream":"pedidos","record":{"id":1002}}',rank:1}],
+      okfb:'<b>Certo.</b> O SCHEMA vem antes dos RECORD do mesmo stream, e o STATE vem depois dos dados que ele cobre, como no exemplo da especificação. A ordem entre os dois RECORD não muda nada aqui.',
+      badSchema:'Um RECORD que chega sem SCHEMA anterior para o stream é tratado como sem schema.',
+      badState:'Um STATE antes dos dados promete um progresso que ainda não chegou: o target só repete o STATE depois de processar tudo o que veio antes dele.',
+      src:'guia §2, SCHEMA e Target · §3, exemplo'},
+    ex5:{type:'cls',st:5,q:'Cada linha que o tap da VendaJá produz: vai para o stdout ou para o stderr?',cats:['stdout (a carga)','stderr (o log)'],items:[
+      {t:'{"type":"RECORD","stream":"pedidos","record":{"id":1001}}',c:0,fb:'É mensagem Singer, é carga: vai no stdout, para o target ler.'},
+      {t:'INFO METRIC: {"type":"counter","value":2,...}',c:1,fb:'Métrica é linha de log: a doc pede INFO METRIC no stderr, fora do fluxo de dados.'},
+      {t:'debug: lendo o pedido 1001 (um print de depuração)',c:1,fb:'Tudo o que não for mensagem Singer vai para o stderr. No stdout, o target tentaria ler isso como JSON e quebraria.'},
+      {t:'{"type":"STATE","value":{"bookmarks":{...}}}',c:0,fb:'STATE é mensagem Singer: vai no stdout, para o target repetir depois de gravar.'},
+      {t:'INFO Sending version information to singer.io...',c:1,fb:'É o aviso que o target-csv escreveu no teste do guia: log, no stderr.'}],src:'guia §2, METRIC · §4, passo 2 · §5, item 5'},
+    ex6:{type:'mc',st:6,q:'De qual saída a VendaJá deve guardar o state.json para a próxima execução?',opts:[
+      {t:'Do stdout do tap, assim que o STATE aparece',ok:false,fb:'<b>Ainda não.</b> O tap emite o STATE antes de o destino gravar. Salvar dali pode registrar um progresso que nunca chegou ao banco de análise.',src:'guia §5, item 1'},
+      {t:'Do stdout do target, que repete o STATE depois de gravar',ok:true,fb:'<b>Certo.</b> O target só repete um STATE depois de processar todos os dados anteriores a ele. Assim o estado salvo nunca passa à frente do que foi gravado.',src:'guia §3, passo 4 · §7, pergunta 2'},
+      {t:'De um arquivo de estado que o target guarda sozinho',ok:false,fb:'<b>Ainda não.</b> Na maioria dos casos o target não guarda o estado em lugar nenhum: só o repete no stdout. Quem guarda é você, com >> state.json e tail -1.',src:'guia §3, passo 5'}]},
+    ex7:{type:'mc',st:7,q:'O job da VendaJá pode cair no meio da cópia. Se for para errar, de que lado o desenho do Singer erra melhor?',opts:[
+      {t:'Salvar o estado cedo: se cair, perde só alguns pedidos',ok:false,fb:'<b>Ainda não.</b> Estado salvo cedo demais deixa dados faltando, e nenhum dado anterior ao estado volta a ser sincronizado. O pedido perdido não reaparece.',src:'guia §5, item 2 · §7, pergunta 5'},
+      {t:'Salvar o estado tarde: se cair, alguns pedidos vêm de novo, e o banco de análise descarta a duplicata pela key_properties (id)',ok:true,fb:'<b>Certo.</b> A doc diz que salvar tarde aumenta as linhas duplicadas. O guia lê isso como “o desenho prefere duplicar a perder” (é leitura do guia, não frase da doc): trate a duplicata no destino pela chave.',src:'guia §5, item 2'},
+      {t:'Tanto faz: o Singer garante que cada registro chega uma única vez',ok:false,fb:'<b>Ainda não.</b> A própria doc descreve os dois riscos: dados faltando se o estado é salvo cedo, linhas duplicadas se é salvo tarde. Nenhum deles some sozinho.',src:'guia §5, item 2'}]}
+  };
+  var EXIDS=['ex1','ex2','ex3','ex4','ex5','ex6','ex7'];
+  var EXBEAT={}; B.forEach(function(b,i){if(b.ex)EXBEAT[b.ex]=i});
+
+  // ---------- Estado salvo ----------
+  var S={beat:0,ex:{}};
+  try{var raw=localStorage.getItem(KEY); if(raw){var o=JSON.parse(raw); if(o&&typeof o==='object'){S.beat=+o.beat||0; S.ex=o.ex||{}}}}catch(e){}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+  function exS(id){return S.ex[id]||(S.ex[id]={})}
+  function score(){var n=0;EXIDS.forEach(function(id){if(S.ex[id]&&S.ex[id].firstOk)n++});return n}
+  function answered(){var n=0;EXIDS.forEach(function(id){if(S.ex[id]&&S.ex[id].firstOk!==undefined)n++});return n}
+
+  var stage=document.getElementById('stage'), dlg=document.getElementById('dlg');
+  var cur=0, lastBag=0, prevB=null;
+  function $(id){return document.getElementById(id)}
+  function q(s,c){return [].slice.call((c||document).querySelectorAll(s))}
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+
+  // ---------- Montagem do mapa, das fichas da rota e da mochila ----------
+  (function build(){
+    var g='';
+    ST.forEach(function(s,i){
+      var x=POS[i];
+      g+='<g class="node" data-p="'+i+'"><circle cx="'+x+'" cy="74" r="20"/>'+
+         '<text class="num" x="'+x+'" y="81" text-anchor="middle">'+(i===0?'▶':i===8?'★':i)+'</text>'+
+         '<text class="nm" x="'+x+'" y="122" text-anchor="middle">'+esc(s.n)+'</text>'+
+         '<text class="tm" x="'+x+'" y="142" text-anchor="middle">'+esc(s.t)+'</text></g>';
+    });
+    $('mapnodes').innerHTML=g;
+    var c='';
+    for(var i=1;i<=7;i++)c+='<span class="chip"><i>'+i+'</i>'+esc(ST[i].n)+'<small>'+esc(ST[i].t)+'</small></span>';
+    $('routechips').innerHTML=c;
+    var b='';
+    for(i=1;i<=7;i++)b+='<div class="col'+(PICK.indexOf(i)>=0?' pick':'')+'"><p class="ph">Estação '+i+' · '+esc(ST[i].n)+'</p>'+
+      '<svg viewBox="0 0 200 200" aria-hidden="true"><use href="#f-'+i+'"/></svg><p class="pp">'+esc(ST[i].p)+'</p><p class="it">'+esc(ST[i].item)+'</p><p class="sb">'+esc(ST[i].sub)+'</p></div>';
+    $('bag').innerHTML=b;
+  })();
+
+  // ---------- Exercícios ----------
+  function exHead(id){
+    var e=EX[id], kind={mc:'múltipla escolha',cls:'classificar',ord:'ordenar'}[e.type];
+    return '<p class="label">Exercício da estação '+e.st+' de 7 · '+esc(ST[e.st].n)+' ('+esc(ST[e.st].t)+') · '+kind+'</p><p class="exq">'+esc(e.q)+'</p>';
+  }
+  function renderEx(id){
+    var e=EX[id], s=exS(id), h=exHead(id);
+    if(e.type==='mc'){
+      h+='<div class="opts">';
+      e.opts.forEach(function(o,i){
+        var cls='opt'; var m='';
+        if(s.cur!==undefined){ if(o.ok){cls+=' right';m='resposta certa'} else if(i===s.cur){cls+=' wrong';m='não é esta'} if(i===s.cur)cls+=' chosen' }
+        h+='<button type="button" class="'+cls+'" data-mc="'+i+'"><i>'+(i+1)+'</i><span>'+esc(o.t)+'</span>'+(m?'<span class="m">'+m+'</span>':'')+'</button>';
+      });
+      h+='</div>';
+      if(s.cur!==undefined){var o=e.opts[s.cur]; h+='<div class="fb '+(o.ok?'ok':'no')+'">'+o.fb+'<span class="src">Fonte: '+esc(o.src)+'. Clique nas outras opções para ler o porquê de cada uma.</span></div>'}
+      else h+='<div class="fb">Escolha uma opção com um clique ou com as teclas 1, 2 e 3. Vale a primeira resposta para o placar; depois, leia o porquê das outras.</div>';
+    }
+    if(e.type==='cls'){
+      var sel=s.sel||{};
+      h+='<div class="cls">';
+      e.items.forEach(function(it,i){
+        var st=s.checked?(sel[i]===it.c?' right':' wrong'):'';
+        h+='<div class="row'+st+'"><code>'+esc(it.t)+'</code><div class="cb">';
+        e.cats.forEach(function(c,ci){h+='<button type="button" data-cls="'+i+'" data-c="'+ci+'" class="'+(sel[i]===ci?'sel':'')+'"'+(s.checked?' disabled':'')+'>'+esc(c)+'</button>'});
+        h+='</div>'+(s.checked?'<p class="rf"><b>'+(sel[i]===it.c?'Certo: ':'Ainda não; é “'+esc(e.cats[it.c])+'”: ')+'</b>'+esc(it.fb)+'</p>':'')+'</div>';
+      });
+      var all=e.items.every(function(it,i){return sel[i]!==undefined});
+      h+='</div><div class="exbar">'+(s.checked?'<button type="button" class="btn alt" data-act="retry">Apagar a classificação e tentar de novo</button>':'<button type="button" class="btn" data-act="check"'+(all?'':' disabled')+'>Conferir a classificação</button>')+
+         '<span class="fine">'+(s.checked?esc(e.src):'Escolha um lado para cada linha; depois confira.')+'</span></div>';
+    }
+    if(e.type==='ord'){
+      var seq=s.seq||[];
+      h+='<div class="ord"><div><h4>Linhas soltas · clique para pôr na sequência</h4><div class="list">';
+      e.items.forEach(function(it,i){ if(seq.indexOf(i)<0) h+='<button type="button" class="it" data-ord="'+i+'"'+(s.checked?' disabled':'')+'><span>'+esc(it.t)+'</span></button>' });
+      h+='</div></div><div><h4>Sua sequência no stdout · clique numa linha para tirar</h4><div class="list">';
+      var sorted=e.items.map(function(it){return it.rank}).sort();
+      seq.forEach(function(i,k){
+        var st=''; if(s.checked){var okp=e.items[i].rank===sorted[k]; st=okp?' right':' wrong'}
+        h+='<button type="button" class="it'+st+'" data-unord="'+k+'"'+(s.checked?' disabled':'')+'><i>'+(k+1)+'</i><span>'+esc(e.items[i].t)+'</span></button>';
+      });
+      h+='</div></div></div>';
+      var full=seq.length===e.items.length;
+      h+='<div class="exbar">'+(s.checked?'<button type="button" class="btn alt" data-act="retry">Desmontar a sequência e tentar de novo</button>':'<button type="button" class="btn" data-act="check"'+(full?'':' disabled')+'>Conferir a ordem</button>')+'</div>';
+      if(s.checked){
+        var ok=ordOk(e,seq), msg=ok?e.okfb:'<b>Ainda não.</b> '+ordWhy(e,seq);
+        h+='<div class="fb '+(ok?'ok':'no')+'">'+msg+'<span class="src">Fonte: '+esc(e.src)+'</span></div>';
+      }
+    }
+    $('s-ex').innerHTML=h;
+  }
+  function ordOk(e,seq){for(var k=1;k<seq.length;k++)if(e.items[seq[k-1]].rank>e.items[seq[k]].rank)return false;return seq.length===e.items.length}
+  function ordWhy(e,seq){
+    var ranks=seq.map(function(i){return e.items[i].rank}), out=[];
+    if(ranks.indexOf(0)>0&&ranks.slice(0,ranks.indexOf(0)).indexOf(1)>=0)out.push(e.badSchema);
+    var si=ranks.indexOf(2); if(si>=0&&si<ranks.length-1)out.push(e.badState);
+    if(ranks[0]===2&&out.indexOf(e.badState)<0)out.push(e.badState);
+    return out.join(' ')||'Confira a ordem: ficha do vagão, carga, recibo.';
+  }
+  function answer(id,ok){
+    var s=exS(id); var first=s.firstOk===undefined; if(first)s.firstOk=ok;
+    save(); hud(); sfxAnswer(ok);
+  }
+  $('s-ex').addEventListener('click',function(ev){
+    var t=ev.target.closest('button'); if(!t)return; audioOn();
+    var id=B[cur].ex||curEx; if(!id)return; var e=EX[id], s=exS(id);
+    if(t.dataset.mc!==undefined){ var i=+t.dataset.mc; s.cur=i; answer(id,!!e.opts[i].ok); renderEx(id); return }
+    if(t.dataset.cls!==undefined){ s.sel=s.sel||{}; s.sel[+t.dataset.cls]=+t.dataset.c; save(); renderEx(id); return }
+    if(t.dataset.ord!==undefined){ s.seq=s.seq||[]; s.seq.push(+t.dataset.ord); save(); renderEx(id); return }
+    if(t.dataset.unord!==undefined){ s.seq.splice(+t.dataset.unord,1); save(); renderEx(id); return }
+    if(t.dataset.act==='check'){
+      s.checked=true;
+      var ok = e.type==='cls' ? e.items.every(function(it,i){return s.sel[i]===it.c}) : ordOk(e,s.seq);
+      answer(id,ok); renderEx(id); return }
+    if(t.dataset.act==='retry'){ s.checked=false; if(e.type==='cls')s.sel={}; else s.seq=[]; save(); renderEx(id); return }
+  });
+
+  // ---------- Placar ----------
+  function renderEnd(){
+    var n=score(), a=answered();
+    var h='<p class="label">Fim da linha · seu placar e o próximo passo</p><div class="end"><div>'+
+      '<p class="sc">'+n+' de 7</p><p class="note" style="margin:6px 0 12px">exercícios certos na primeira tentativa'+(a<7?' ('+(7-a)+' sem resposta)':'')+'</p><ul>';
+    EXIDS.forEach(function(id){
+      var s=S.ex[id]||{}, e=EX[id], cls=s.firstOk===true?'ok':s.firstOk===false?'no':'', mk=s.firstOk===true?'✓':s.firstOk===false?'✗':'·';
+      h+='<li class="'+cls+'"><span class="mk">'+mk+'</span><span>Estação '+e.st+' · '+esc(ST[e.st].n)+'</span><button type="button" data-go="'+EXBEAT[id]+'">Rever o exercício</button></li>';
+    });
+    h+='</ul></div><div style="display:flex;flex-direction:column;gap:14px">'+
+      '<div class="nxt"><b>Próximo passo, fora do jogo:</b> o exercício da seção 4 do guia. Um “tap” feito com <code>printf</code> ligado ao <code>target-csv</code>, num ambiente virtual com Python 3.9, para ver SCHEMA, RECORD e STATE passando pelo pipe e o <code>state.json</code> nascer com <code>tail -1</code>.</div>'+
+      '<div class="nxt"><b>Para revisar sem o jogo:</b> as cinco perguntas da seção 7 do guia. Se você responde as cinco em voz alta, explica o Singer para alguém.</div>'+
+      '<div class="exbar"><button type="button" class="btn" data-act="restart">Recomeçar a viagem do início</button><button type="button" class="btn alt" data-act="wipe">Apagar respostas e recomeçar</button></div></div></div>';
+    $('s-end').innerHTML=h;
+  }
+  $('s-end').addEventListener('click',function(ev){
+    var t=ev.target.closest('button'); if(!t)return;
+    if(t.dataset.go!==undefined){go(+t.dataset.go);return}
+    if(t.dataset.act==='restart'){go(0);return}
+    if(t.dataset.act==='wipe'){S.ex={};save();go(0);return}
+  });
+
+  // ---------- HUD ----------
+  function stopText(st){
+    if(st===0)return 'Parada atual: embarque, antes de partir';
+    if(st===8)return 'Parada atual: fim da linha';
+    return 'Parada atual: estação '+st+' de 7 · '+ST[st].n;
+  }
+  function hud(st,bag){
+    if(st!==undefined)$('h-stop').textContent=stopText(st);
+    if(bag!==undefined){
+      $('h-bag').textContent='Mochila: '+bag+' de 7 itens';
+      if(bag>lastBag){var e=$('h-bag');e.classList.remove('bump');void e.offsetWidth;e.classList.add('bump')}
+      lastBag=bag;
+    }
+    $('h-score').textContent='Exercícios certos: '+score()+' de 7';
+  }
+
+  // ---------- Render ----------
+  var curEx=null;
+  function render(){
+    var st=0, scene='ticket', rev=0, bag=0, ex=null;
+    for(var i=0;i<=cur;i++){var x=B[i];
+      if(x.st!==undefined)st=x.st;
+      if(x.scene){scene=x.scene;rev=0;ex=x.ex||null}
+      if(x.rev!==undefined)rev=x.rev;
+      if(x.bag!==undefined)bag=x.bag;
+    }
+    var b=B[cur]; curEx=ex;
+    $('hero').style.transform='translate('+POS[st]+'px,74px)';
+    q('#map .node').forEach(function(n){var p=+n.dataset.p; n.classList.toggle('cur',p===st); n.classList.toggle('done',p<st)});
+    q('.scene').forEach(function(s){s.classList.toggle('on',s.id==='s-'+scene)});
+    q('#s-'+scene+' .r').forEach(function(e){e.classList.toggle('on',+e.dataset.r<=rev)});
+    stage.classList.toggle('tall',['defs','why','goal','ex','bag','end'].indexOf(scene)>=0);
+    $('bag').classList.toggle('picked',!!b.pick);
+    if(scene==='ex')renderEx(ex);
+    if(scene==='end')renderEnd();
+    $('arrival').classList.toggle('on',!!b.arrive);
+    stage.classList.toggle('arriving',!!b.arrive);
+    $('travel').classList.toggle('on',!!b.travel);
+    if(b.travel){var s=ST[b.travel];
+      $('tvlab').textContent='Estação '+b.travel+' de 7'; $('tvname').textContent=s.n; $('tvterm').textContent=s.t;
+      $('tvpr').textContent=s.p; $('stnnum').textContent='Estação '+b.travel}
+    dlg.className=b.who;
+    $('faceuse').setAttribute('href','#c-'+b.who);
+    var f=$('face'); f.classList.remove('pop'); void f.getBoundingClientRect(); f.classList.add('pop');
+    if(b.who==='desvio'){void dlg.offsetWidth; dlg.classList.add('shake')}
+    $('who').textContent=NAMES[b.who];
+    $('say').textContent=b.text;
+    $('bnext').disabled=cur===B.length-1; $('bprev').disabled=cur===0;
+    $('bcount').textContent='fala '+(cur+1)+' de '+B.length;
+    hud(st,bag);
+    sfx(b,scene);
+    S.beat=cur; save();
+    try{history.replaceState(null,'',location.pathname+location.search+'#'+cur)}catch(e){}
+  }
+  function go(n){ if(n<0||n>=B.length)return; cur=n; render() }
+  function next(){ if(cur<B.length-1){cur++;render()} }
+  function prev(){ if(cur>0){cur--;render()} }
+
+  // ---------- Som sintetizado (Web Audio), desligado até o primeiro toque ----------
+  var AC=null, master=null, muted=false;
+  function audioOn(){
+    if(AC){ if(AC.state==='suspended')AC.resume().then(showSnd); return }
+    var C=window.AudioContext||window.webkitAudioContext; if(!C)return;
+    try{AC=new C()}catch(e){return}
+    master=AC.createGain(); master.gain.value=muted?0:.9; master.connect(AC.destination);
+    AC.onstatechange=showSnd; showSnd();
+  }
+  function showSnd(){var e=$('snd'), run=AC&&AC.state==='running';
+    e.textContent=!run?'Som: desligado até o primeiro toque':(muted?'Som desligado (tecla M liga)':'Som ligado (tecla M desliga)');
+    e.classList.toggle('on',!!run&&!muted)}
+  function toggleMute(){ if(!AC){audioOn();return} muted=!muted; master.gain.setTargetAtTime(muted?0:.9,AC.currentTime,.05); showSnd() }
+  function noiseBuf(sec){var n=Math.floor(AC.sampleRate*sec), b=AC.createBuffer(1,n,AC.sampleRate), d=b.getChannelData(0), last=0;
+    for(var i=0;i<n;i++){var w=Math.random()*2-1; last=(last+.02*w)/1.02; d[i]=last*3.5} return b}
+  function tone(t,f,d,v,type){var o=AC.createOscillator(), g=AC.createGain(); o.type=type||'triangle'; o.frequency.value=f;
+    g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(v,t+.012); g.gain.exponentialRampToValueAtTime(.0001,t+d); o.connect(g); g.connect(master); o.start(t); o.stop(t+d+.02)}
+  function thunk(t){var o=AC.createOscillator(), g=AC.createGain(); o.type='sine'; o.frequency.setValueAtTime(190,t); o.frequency.exponentialRampToValueAtTime(70,t+.16);
+    g.gain.setValueAtTime(.22,t); g.gain.exponentialRampToValueAtTime(.0005,t+.22); o.connect(g); g.connect(master); o.start(t); o.stop(t+.25)}
+  function whistle(t,len){ // apito de trem: acorde de duas notas, filtrado
+    var lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=1600; var g=AC.createGain();
+    g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.16,t+.06); g.gain.setValueAtTime(.16,t+len-.12); g.gain.exponentialRampToValueAtTime(.0001,t+len);
+    lp.connect(g); g.connect(master);
+    [466,587,698].forEach(function(f){var o=AC.createOscillator(); o.type='sawtooth'; o.frequency.setValueAtTime(f*.97,t); o.frequency.linearRampToValueAtTime(f,t+.1); o.connect(lp); o.start(t); o.stop(t+len+.02)})}
+  function chug(t,n){ // o trem andando: batidas de vapor que aceleram
+    var buf=noiseBuf(.12);
+    for(var i=0;i<n;i++){var st=t+i*(.26-i*.012); var s2=AC.createBufferSource(); s2.buffer=buf; var lp=AC.createBiquadFilter(); lp.type='bandpass'; lp.frequency.value=500+((i%2)*300); lp.Q.value=.8;
+      var g=AC.createGain(); g.gain.setValueAtTime(.0001,st); g.gain.exponentialRampToValueAtTime(.5,st+.015); g.gain.exponentialRampToValueAtTime(.0001,st+.11);
+      s2.connect(lp); lp.connect(g); g.connect(master); s2.start(st); s2.stop(st+.12)}}
+  function laugh(t){
+    var bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=820; bp.Q.value=1.6; var out=AC.createGain(); out.gain.value=.8; bp.connect(out); out.connect(master);
+    for(var i=0;i<5;i++){var st=t+i*.16, f0=205-i*13, o=AC.createOscillator(), g=AC.createGain();
+      o.type='sawtooth'; o.frequency.setValueAtTime(f0*1.12,st); o.frequency.exponentialRampToValueAtTime(f0*.86,st+.13);
+      g.gain.setValueAtTime(.0001,st); g.gain.exponentialRampToValueAtTime(.45,st+.025); g.gain.exponentialRampToValueAtTime(.0001,st+.14);
+      o.connect(g); g.connect(bp); o.start(st); o.stop(st+.16)}}
+  function grumble(t){
+    var o=AC.createOscillator(), g=AC.createGain(), lp=AC.createBiquadFilter(); o.type='sawtooth'; lp.type='lowpass'; lp.frequency.value=700; lp.Q.value=3;
+    o.frequency.setValueAtTime(120,t); o.frequency.linearRampToValueAtTime(165,t+.25); o.frequency.linearRampToValueAtTime(95,t+.7);
+    g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.28,t+.06); g.gain.setValueAtTime(.28,t+.5); g.gain.exponentialRampToValueAtTime(.0001,t+.75);
+    o.connect(lp); lp.connect(g); g.connect(master); o.start(t); o.stop(t+.8); thunk(t+.11); thunk(t+.33)}
+  function pop(t){tone(t,740,.09,.1); tone(t+.055,1110,.11,.08)}
+  function attn(t){tone(t,392,.18,.11); tone(t+.13,587,.26,.11)}
+  function chime(t){[523,659,784,1047].forEach(function(f,i){tone(t+i*.11,f,.42,.12,'sine')})}
+  function ding(t){tone(t,1568,.55,.11,'sine'); tone(t+.16,1976,.5,.08,'sine')}
+  function buzz(t){tone(t,220,.22,.14,'square'); tone(t+.2,175,.3,.12,'square')}
+  function sfxAnswer(ok){ if(!AC||AC.state!=='running')return; var t=AC.currentTime+.02; ok?chime(t):buzz(t) }
+  function sfx(b,scene){
+    if(!AC||AC.state!=='running'){prevB=b;return}
+    var t=AC.currentTime+.02, p=prevB||{};
+    if(b.who==='desvio')laugh(t+.1);
+    else if(b.who==='prazo')grumble(t+.05);
+    else if(b.travel&&b.travel!==p.travel){chug(t,8); whistle(t+1.6,.7)}
+    else if(b.pick&&!p.pick)chime(t);
+    else if(/^Na VendaJá/.test(b.text))ding(t);
+    else if(b.bag!==undefined&&b.bag!==p.bag){thunk(t); tone(t+.05,660,.12,.06)}
+    else if(b.scene)attn(t);
+    else if(b.rev!==undefined)pop(t);
+    prevB=b;
+  }
+
+  // ---------- Controles ----------
+  addEventListener('keydown',function(e){
+    var k=e.key, tag=(e.target&&e.target.tagName)||'';
+    if(k==='m'||k==='M'){toggleMute();return}
+    audioOn();
+    if((k==='Enter'||k===' ')&&(tag==='BUTTON'||tag==='A'))return;
+    if(k==='ArrowRight'||k==='PageDown'||k===' '||k==='Enter'){e.preventDefault();next()}
+    else if(k==='ArrowLeft'||k==='PageUp'){e.preventDefault();prev()}
+    else if(k==='Home'){e.preventDefault();go(0)}
+    else if(/^[1-5]$/.test(k)&&curEx&&EX[curEx].type==='mc'&&B[cur].scene==='ex'){
+      var i=+k-1; if(i<EX[curEx].opts.length){var s=exS(curEx); s.cur=i; answer(curEx,!!EX[curEx].opts[i].ok); renderEx(curEx)}}
+  });
+  addEventListener('pointerdown',function(){audioOn()},{passive:true});
+  $('snd').addEventListener('click',function(e){e.stopPropagation(); if(!AC){audioOn();return} toggleMute()});
+  $('bnext').addEventListener('click',next);
+  $('bprev').addEventListener('click',prev);
+  $('cta').addEventListener('click',function(){audioOn(); if(AC){var g=function(){var t=AC.currentTime+.05; chug(t,6); whistle(t+1.2,.9)}; AC.state==='running'?g():AC.resume().then(g)} next()});
+  addEventListener('hashchange',function(){var h=parseInt(location.hash.slice(1),10); if(h>=0&&h<B.length&&h!==cur)go(h)});
+
+  // Abre na fala do hash (index.html#20); sem hash, volta para onde parou.
+  var h=parseInt(location.hash.replace('#',''),10);
+  cur=(h>=0&&h<B.length)?h:((S.beat>=0&&S.beat<B.length)?S.beat:0);
+  render();
+})();
+</script>
+</body>
+</html>

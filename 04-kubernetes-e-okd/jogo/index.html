@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>O caminho de um manifesto · jogo de autoestudo do ponto 04: Kubernetes e OKD</title>
+<!-- Opcional: se houver rede, baixa a Atkinson Hyperlegible; sem rede, usa a instalada na máquina ou a fonte do sistema. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" media="print" onload="this.media='all'">
+<style>
+:root{
+  --bg:#141a2e; --surface:#1f2742; --line:#38446b; --fg:#f4f6fd; --dim:#bcc5e0; --ink:#0b0f1c; --dark:#1a2238;
+  --accent:#ffcf5a; --accent-soft:#3a3320; --ok:#5fe0a0; --ok-soft:#173a2c; --no:#ff8f85; --no-soft:#44222a; --blue:#9fb0ff;
+  --f-body:"Atkinson Hyperlegible","Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"Atkinson Hyperlegible Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#070a14;color:var(--fg);font-family:var(--f-body)}
+button{font:inherit;color:inherit;cursor:pointer}
+code{font-family:var(--f-mono);font-size:.92em;background:rgba(255,255,255,.08);border-radius:5px;padding:0 5px}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:var(--bg);transform-origin:0 0;overflow:hidden}
+
+/* Barra superior (HUD) */
+#hud{position:absolute;left:48px;right:48px;top:16px;height:52px;display:flex;align-items:center;gap:14px;z-index:30}
+#hud .mission{font-size:19px;color:var(--dim);white-space:nowrap}
+#hud .mission b{color:var(--accent)}
+#hud .sp{flex:1}
+.stat{font-size:18px;font-weight:700;border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);background:var(--accent);color:var(--dark);padding:6px 14px;white-space:nowrap}
+.stat b{font-size:21px}
+.stat.alt{background:#cfd8ff}
+.stat.bump{animation:bump .4s ease}
+@keyframes bump{50%{transform:scale(1.12)}}
+#snd{white-space:nowrap;font-family:var(--f-mono);font-size:15px;color:var(--dim);border:2px solid var(--line);border-radius:10px;padding:7px 12px;background:var(--surface)}
+#snd.on{color:var(--ok);border-color:var(--ok)}
+
+/* Mapa do porto */
+#map{position:absolute;left:48px;right:48px;top:80px;height:210px;border-radius:18px;border:4px solid var(--ink);box-shadow:0 6px 0 var(--ink);overflow:hidden}
+#map svg{width:100%;height:100%;display:block}
+#map .road{fill:none;stroke:#fff;stroke-width:5;stroke-dasharray:3 15;stroke-linecap:round;opacity:.85}
+#map .node circle{fill:#fff;stroke:var(--dark);stroke-width:3.5}
+#map .node .num{font-family:var(--f-body);font-size:21px;font-weight:700;fill:var(--dark)}
+#map .pl{font-family:var(--f-body);font-size:19px;font-weight:700;fill:#fff;paint-order:stroke;stroke:var(--dark);stroke-width:5px;stroke-linejoin:round}
+#map .ps{font-family:var(--f-body);font-size:15px;fill:#dfe6ff;paint-order:stroke;stroke:var(--dark);stroke-width:4px;stroke-linejoin:round}
+#map .node.cur circle{fill:var(--accent)}
+#map .node.cur .pl{fill:var(--accent)}
+#map .node.done circle{fill:var(--ok)}
+#map .wave{fill:none;stroke:#3d5bb0;stroke-width:3;stroke-linecap:round}
+#hero{transition:transform 1.4s cubic-bezier(.45,0,.25,1)}
+#bob{animation:bob 2.6s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-4px) rotate(2deg)}}
+
+/* Cena principal */
+#scene{position:absolute;left:48px;right:48px;top:302px;height:374px;background:var(--surface);border:4px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:18px 28px;overflow:hidden}
+.scene{display:none;height:100%;flex-direction:column;gap:10px}
+.scene.on{display:flex}
+.r{opacity:0;transform:translateY(8px);transition:opacity .35s ease,transform .35s ease}
+.r.on{opacity:1;transform:none}
+.label{font-family:var(--f-mono);font-size:16px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);font-weight:700}
+.title{font-weight:700;font-size:54px;line-height:1.05;letter-spacing:-.01em}
+.k{font-family:var(--f-mono);font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-weight:700}
+.k.ok{color:var(--ok)}
+
+.pgrid{display:grid;grid-template-columns:372px 1fr 430px;gap:22px;height:218px}
+.ask{display:flex;flex-direction:column;gap:6px;border-right:3px solid var(--line);padding-right:20px}
+.ask .q{font-size:29px;font-weight:700;line-height:1.15}
+.ask .pr{font-size:23px;font-weight:700;color:var(--ok);line-height:1.2}
+.ask .r{margin-top:auto}
+.card{background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:12px 18px;display:flex;flex-direction:column;gap:6px}
+.card.tool{border-color:var(--ok)}
+.card.tool .k{color:var(--ok)}
+.card h2{font-size:25px;line-height:1.1}
+.card p.t{font-size:18px;line-height:1.3;color:#e3e8f7}
+.card .src{margin-top:auto;font-size:14px;color:var(--dim)}
+.cluw{display:flex;align-items:center;justify-content:center;min-width:0}
+.cluw svg{height:100%;max-width:100%}
+.clu text{font-family:var(--f-body);font-size:16px;font-weight:700;fill:#f4f6fd}
+.clu .sm{font-size:13px;font-weight:400;fill:#cfd8ff}
+.clu .fr{fill:none;stroke:#56638f;stroke-width:2.5;stroke-dasharray:6 5}
+.clu .frl{font-size:13px;fill:#cfd8ff;font-weight:700;letter-spacing:.05em}
+.clu .box rect{fill:#2b3660;stroke:var(--ink);stroke-width:2.5}
+.clu .box.on rect{fill:var(--accent)}
+.clu .box.on text{fill:var(--dark)}
+.clu .ar{stroke:#cfd8ff;stroke-width:2.5;fill:none}
+.case{display:flex;gap:16px;align-items:center;background:var(--no-soft);border:3px solid var(--no);border-radius:14px;padding:10px 18px;min-height:70px}
+.case span{flex:none;font-family:var(--f-mono);font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dark);background:var(--no);border-radius:8px;padding:6px 10px}
+.case b{font-size:20px;line-height:1.3;font-weight:400}
+.case b strong{font-weight:700}
+.case.vj{background:#16304a;border-color:#7fd3ee}
+.case.vj span{background:#7fd3ee}
+
+/* Bilhete de embarque */
+.invite{display:grid;grid-template-columns:1fr 560px;gap:34px;align-items:center;height:100%}
+.invite .left{display:flex;flex-direction:column;gap:12px}
+.invite .sub{font-size:24px;color:var(--dim);line-height:1.3}
+.invite .why{font-size:19px;line-height:1.35;border-left:4px solid var(--accent);padding-left:14px}
+.ticket{background:var(--bg);border:3px dashed var(--accent);border-radius:16px;padding:16px 24px;transform:rotate(1.5deg)}
+.ticket .th{font-family:var(--f-mono);font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);border-bottom:2px dashed var(--line);padding-bottom:8px;margin-bottom:10px;font-weight:700}
+.ticket dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;align-items:baseline}
+.ticket dt{font-family:var(--f-mono);font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.ticket dd{font-size:20px;font-weight:700;line-height:1.2}
+
+/* Rota */
+.chips{display:grid;grid-template-columns:repeat(8,1fr);gap:10px}
+.chip{background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:8px 10px;text-align:center}
+.chip i{display:block;font-style:normal;font-family:var(--f-mono);font-size:14px;color:var(--accent);font-weight:700}
+.chip b{display:block;font-size:19px;line-height:1.15}
+.chip span{display:block;font-size:14px;color:var(--dim);margin-top:2px}
+.note{font-size:21px;color:var(--dim)}
+.note b{color:var(--fg)}
+
+/* Mochila final */
+.bag{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;flex:1;min-height:0}
+.bag .it{background:var(--bg);border:3px solid var(--line);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;gap:3px;transition:all .35s ease;position:relative}
+.bag .it .k{font-size:12px}
+.bag .it b{font-size:19px;line-height:1.15}
+.bag .it span{font-size:15px;color:var(--dim);font-style:italic;line-height:1.2}
+.bag.picked .it.pick{border-color:var(--ok);background:var(--ok-soft)}
+.bag.picked .it.pick b{color:var(--ok)}
+.bag.picked .it:not(.pick){opacity:.4}
+.bag .it em{display:none;position:absolute;right:8px;bottom:6px;font-style:normal;font-size:12px;font-weight:700;background:var(--ok);color:var(--dark);border-radius:6px;padding:2px 7px}
+.bag.picked .it.pick em{display:block}
+
+/* Placar final */
+.endg{display:grid;grid-template-columns:1fr 520px;gap:24px;height:100%}
+.score{display:flex;flex-direction:column;gap:8px}
+.score .big{font-size:46px;font-weight:700;line-height:1}
+.score .big small{font-size:21px;color:var(--dim);font-weight:400}
+.exlist{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:6px}
+.exlist div{display:flex;align-items:center;gap:8px;font-size:16px;background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:5px 8px}
+.exlist .mk{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:var(--dark);background:var(--dim)}
+.exlist .mk.ok{background:var(--ok)} .exlist .mk.no{background:var(--no)}
+.exlist div span{flex:1;line-height:1.15}
+.mini{flex:none;font-size:14px;font-weight:700;border:2px solid var(--accent);color:var(--accent);background:transparent;border-radius:8px;padding:3px 8px}
+.nextc{background:var(--bg);border:3px solid var(--ok);border-radius:14px;padding:14px 18px;display:flex;flex-direction:column;gap:8px}
+.nextc p{font-size:18px;line-height:1.3}
+.btn{font-size:18px;font-weight:700;border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);background:var(--accent);color:var(--dark);padding:9px 16px}
+.btn.sec{background:#cfd8ff}
+.btn:disabled{opacity:.4;cursor:default}
+
+/* Telas sobre o mapa e a cena */
+.ov{position:absolute;left:48px;right:48px;top:80px;height:596px;z-index:20;border-radius:18px;border:4px solid var(--ink);box-shadow:0 6px 0 var(--ink);overflow:hidden;opacity:0;pointer-events:none;transition:opacity .45s ease;background:linear-gradient(#0b1233 0%,#16235c 60%,#2a3a86 100%)}
+.ov.on{opacity:1;pointer-events:auto}
+.ov .hd{position:absolute;left:44px;top:30px;right:44px}
+.ov .hd .label{color:#cfd8ff}
+.ov .hd .title{color:#fff;font-size:50px;margin-top:6px;text-shadow:3px 3px 0 var(--ink)}
+.step{opacity:0;transform:translateY(18px);transition:opacity .35s ease,transform .35s cubic-bezier(.2,.8,.2,1)}
+.step.on{opacity:1;transform:none}
+
+#defn .tiles{position:absolute;left:44px;right:44px;top:150px;display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.tile{background:#fff;color:var(--dark);border:4px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-height:398px}
+.tile svg{width:96px;height:96px;align-self:center}
+.tile b{font-size:26px;text-align:center}
+.tile p{font-size:18px;line-height:1.3}
+.tile .port{margin-top:auto;font-size:16px;font-weight:700;background:#ffe9a8;border:2px solid var(--ink);border-radius:10px;padding:6px 8px;text-align:center}
+
+#why .rows{position:absolute;left:44px;right:44px;top:146px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+#why .row{background:#fff;color:var(--dark);border:4px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:14px 16px;min-height:250px;display:flex;flex-direction:column;gap:8px}
+#why .row i{font-style:normal;font-family:var(--f-mono);font-size:14px;font-weight:700;color:#3d4fc4}
+#why .row b{font-size:26px;line-height:1.1}
+#why .row p{font-size:19px;line-height:1.3}
+#why .vjl{position:absolute;left:44px;right:44px;top:440px}
+#why .vjl .case{min-height:0;padding:14px 18px}
+#why .vjl .case b{font-size:21px}
+
+#goal .gbox{position:absolute;left:44px;right:44px;top:150px;display:grid;gap:18px}
+#goal .gbig{background:#fff;color:var(--dark);border:5px solid var(--ink);border-radius:20px;box-shadow:0 8px 0 var(--ink);padding:24px 30px}
+#goal .gbig .k{color:#3d4fc4}
+#goal .gbig p.t{font-size:38px;font-weight:700;line-height:1.2;margin-top:6px}
+#goal .tre{font-size:24px;color:#fff;line-height:1.35}
+#goal .tre b{color:var(--accent)}
+
+/* Travessia entre paradas */
+#sail{background:linear-gradient(#070b24 0%,#121d52 50%,#2b3a86 80%,#3b4a9c 100%)}
+#sail .hd{top:40px}
+#sail .title{font-size:86px}
+#sail .real{font-size:30px;color:#cfd8ff;margin-top:4px;font-weight:700}
+#sail .pk{margin-top:22px;font-family:var(--f-mono);font-size:16px;letter-spacing:.1em;text-transform:uppercase;color:var(--ok);font-weight:700}
+#sail .prp{display:inline-block;margin-top:8px;background:var(--accent);color:var(--dark);border:4px solid var(--ink);border-radius:16px;box-shadow:0 6px 0 var(--ink);padding:10px 24px;font-size:34px;font-weight:700;opacity:0;max-width:880px}
+#sail.on .prp{animation:fadein .5s ease 1s forwards}
+@keyframes fadein{to{opacity:1}}
+#sail .sign{position:absolute;right:70px;top:46px;width:300px;height:300px;background:#f7f1e1;border:6px solid var(--ink);border-radius:30px;box-shadow:0 8px 0 var(--ink);display:grid;place-items:center}
+#sail .sign svg{width:230px;height:230px}
+#sail .sea{position:absolute;left:0;right:0;bottom:0;height:150px;background:#1d3f8a;border-top:4px solid var(--ink)}
+#sail .bigs{position:absolute;left:0;bottom:100px;width:360px;transform:translateX(-420px)}
+#sail.on .bigs{animation:cross 2.8s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes cross{to{transform:translateX(560px)}}
+#sail .bigs svg{width:100%;display:block;animation:sway 3.4s ease-in-out infinite;transform-origin:50% 90%}
+@keyframes sway{0%,100%{transform:rotate(-1.5deg)}50%{transform:rotate(1.5deg) translateY(-6px)}}
+
+/* Exercício */
+#quiz{background:linear-gradient(#131a3a,#1b2553);padding:18px 26px;display:flex;flex-direction:column;gap:10px}
+#quiz .qh{display:flex;gap:16px;align-items:flex-start}
+#quiz .qh .qt{flex:1}
+#quiz .qq{font-size:28px;font-weight:700;line-height:1.15;margin-top:4px}
+#quiz .hint{font-size:17px;color:var(--dim);margin-top:4px;line-height:1.3}
+#quiz .tools{display:flex;gap:8px;flex:none}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.opt{display:flex;gap:12px;align-items:center;text-align:left;background:var(--surface);border:3px solid var(--line);border-radius:14px;padding:10px 14px;min-height:72px;font-size:20px;line-height:1.25;transition:border-color .2s,background .2s}
+.opt:hover{border-color:var(--accent)}
+.opt i{flex:none;font-style:normal;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--dark);font-weight:700}
+.opt.ok{border-color:var(--ok);background:var(--ok-soft)} .opt.ok i{background:var(--ok)}
+.opt.bad{border-color:var(--no);background:var(--no-soft)} .opt.bad i{background:var(--no)}
+.opt.seen{outline:3px solid #fff;outline-offset:2px}
+.fb{display:grid;gap:8px}
+.fb p{font-size:19px;line-height:1.3;border-radius:12px;padding:10px 14px;border:3px solid}
+.fb p.okf{border-color:var(--ok);background:var(--ok-soft)}
+.fb p.nof{border-color:var(--no);background:var(--no-soft)}
+.fb p b{font-weight:700}
+.clsg{display:grid;gap:12px}
+.clsg.n4{grid-template-columns:1fr 1fr}
+.clsg.n6{grid-template-columns:1fr 1fr 1fr}
+.ci{background:var(--surface);border:3px solid var(--line);border-radius:14px;padding:10px 14px;display:flex;flex-direction:column;gap:8px;min-height:188px}
+.ci.ok{border-color:var(--ok)} .ci.bad{border-color:var(--no)}
+.ci .it{font-size:20px;font-weight:700;line-height:1.2}
+.ci .bb{display:flex;gap:8px}
+.ci .bb button{flex:1;font-size:16px;font-weight:700;border:3px solid var(--line);border-radius:10px;background:var(--bg);padding:7px 6px}
+.ci .bb button:hover{border-color:var(--accent)}
+.ci .bb button.pk.ok{background:var(--ok);color:var(--dark);border-color:var(--ink)}
+.ci .bb button.pk.bad{background:var(--no);color:var(--dark);border-color:var(--ink)}
+.ci .bb button.right{border-color:var(--ok)}
+.ci .cf{font-size:16px;line-height:1.3;color:#e3e8f7}
+.ci .cf b{color:var(--ok)} .ci.bad .cf b{color:var(--no)}
+.ordg{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.ordg .col{display:flex;flex-direction:column;gap:8px}
+.ordg .ch{font-family:var(--f-mono);font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.os{display:flex;gap:10px;align-items:center;text-align:left;background:var(--surface);border:3px solid var(--line);border-radius:12px;padding:6px 12px;min-height:60px;font-size:17px;line-height:1.25}
+button.os:hover{border-color:var(--accent)}
+.os i{flex:none;font-style:normal;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--line);font-weight:700}
+.os.used{opacity:.3}
+.os.slot{border-style:dashed}
+.os.slot.fill{border-style:solid}
+.os.ok{border-color:var(--ok);background:var(--ok-soft)} .os.ok i{background:var(--ok);color:var(--dark)}
+.os.bad{border-color:var(--no);background:var(--no-soft)} .os.bad i{background:var(--no);color:var(--dark)}
+.os.ref i{background:var(--ok);color:var(--dark)}
+.ofb{font-size:18px;line-height:1.3}
+
+/* Caixa de diálogo e navegação */
+#dlg{position:absolute;left:48px;right:48px;top:690px;bottom:16px;border:4px solid var(--ink);border-radius:20px;box-shadow:0 6px 0 var(--ink);display:flex;align-items:center;gap:22px;padding:0 20px 0 18px;background:#26315a;z-index:25}
+#dlg.pan{background:#4a2530} #dlg.prz{background:#4a3a1c}
+#face{width:136px;height:136px;flex:none;border-radius:50%;border:4px solid var(--ink);background:#7fd3ee}
+#dlg.pan #face{background:#ffc2bc} #dlg.prz #face{background:#ffe9a8}
+#face.pop{animation:pop .3s ease}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+#dlg.shake{animation:shake .45s ease}
+@keyframes shake{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+#txt{flex:1;min-width:0}
+#who{font-size:18px;font-weight:700;letter-spacing:.03em;color:#cfd8ff;margin-bottom:6px}
+#dlg.pan #who{color:var(--no)} #dlg.prz #who{color:var(--accent)}
+#say{font-size:31px;font-weight:700;line-height:1.22;text-wrap:balance}
+#dlg.pan #say,#dlg.prz #say{font-style:italic;font-weight:400}
+#nav{flex:none;width:250px;display:flex;flex-direction:column;gap:8px;align-items:stretch}
+#nav .row{display:flex;gap:8px}
+#nav button{flex:1;font-size:19px;font-weight:700;border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);background:var(--accent);color:var(--dark);padding:10px 8px}
+#nav #bprev{background:#cfd8ff}
+#nav button:disabled{opacity:.35;cursor:default}
+#nav .cnt{font-family:var(--f-mono);font-size:14px;color:var(--dim);text-align:center}
+#nav .keys{font-size:13px;color:var(--dim);text-align:center;line-height:1.25}
+
+/* Abertura */
+#arrival{position:absolute;inset:0;z-index:40;overflow:hidden;background:linear-gradient(#4fb6ea 0%,#9adcf5 46%,#ffe3b0 70%,#ffd08a 100%);opacity:0;pointer-events:none;transition:opacity .7s ease}
+#arrival.on{opacity:1;pointer-events:auto}
+#arrival .sun{position:absolute;left:1210px;top:300px;width:170px;height:170px;border-radius:50%;background:#ffe27a;border:5px solid var(--dark);box-shadow:0 0 0 24px rgba(255,226,122,.35)}
+#arrival .port{position:absolute;right:0;bottom:250px;width:520px}
+#arrival .sea{position:absolute;left:0;right:0;bottom:0;height:260px;background:#1d5fa8;border-top:5px solid var(--dark)}
+#arrival .sea2{position:absolute;left:0;right:0;bottom:0;height:150px;background:#174a87;border-top:5px solid var(--dark)}
+#arrival .big{position:absolute;left:0;bottom:200px;width:620px;transform:translateX(-700px)}
+#arrival.on .big{animation:arrive 5s cubic-bezier(.15,.6,.25,1) forwards}
+@keyframes arrive{to{transform:translateX(560px)}}
+#arrival .big svg{width:100%;display:block;animation:sway 3.4s ease-in-out infinite;transform-origin:50% 90%}
+#arrival .cap{position:absolute;left:80px;top:60px;max-width:1100px}
+#arrival .cap .label{color:var(--dark);font-size:19px}
+#arrival .cap .title{font-size:86px;color:#fff;margin-top:8px;text-shadow:4px 0 var(--dark),-4px 0 var(--dark),0 4px var(--dark),0 -4px var(--dark),3px 3px var(--dark),-3px 3px var(--dark),3px -3px var(--dark),-3px -3px var(--dark),0 9px 0 var(--dark)}
+#arrival .cap .sub{font-size:28px;color:var(--dark);font-weight:700;margin-top:18px;line-height:1.3;max-width:900px}
+#arrival .cta{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);font-size:30px;font-weight:700;border:5px solid var(--dark);border-radius:18px;box-shadow:0 7px 0 var(--dark);background:var(--accent);color:var(--dark);padding:14px 34px}
+#arrival .keys{position:absolute;right:30px;bottom:18px;font-size:16px;color:#fff;font-weight:700}
+
+/* Celular em pé */
+#rotate{display:none}
+@media (orientation:portrait) and (max-width:900px){
+  #rotate{display:flex;position:fixed;inset:0;z-index:99;background:#0b0f1c;color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:30px;font-family:var(--f-body)}
+  #rotate svg{width:120px;height:120px;animation:turn 2s ease-in-out infinite}
+  #rotate b{font-size:26px} #rotate span{font-size:18px;color:#bcc5e0}
+  @keyframes turn{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+}
+@media (prefers-reduced-motion:reduce){
+  #hero,.r,.step{transition:none} #bob,#face.pop,.stat.bump,#dlg.shake,#arrival .big svg,#sail .bigs svg{animation:none}
+  #arrival.on .big{animation:none;transform:translateX(560px)} #sail.on .bigs{animation:none;transform:translateX(560px)} #sail.on .prp{animation:none;opacity:1}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="c-ship" viewBox="0 0 200 120"><g stroke="#1a2238" stroke-width="4" stroke-linejoin="round"><rect x="140" y="22" width="34" height="46" fill="#f6f8fd"/><rect x="146" y="30" width="22" height="10" fill="#4f63e6"/><rect x="152" y="6" width="10" height="16" fill="#e2673b"/><rect x="26" y="44" width="36" height="24" fill="#e2673b"/><rect x="62" y="44" width="36" height="24" fill="#4f63e6"/><rect x="98" y="44" width="36" height="24" fill="#5fe0a0"/><rect x="44" y="20" width="36" height="24" fill="#ffcf5a"/><rect x="80" y="20" width="36" height="24" fill="#e2673b"/><path d="M6 68h188l-20 40H24z" fill="#b06e42"/></g><path d="M20 86h164" stroke="#1a2238" stroke-width="3" opacity=".5"/><text x="100" y="101" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="13" fill="#fff">VENDAJÁ</text></symbol>
+<symbol id="f-1" viewBox="0 0 200 200"><rect x="44" y="32" width="112" height="146" rx="10" fill="#fff" stroke="#1a2238" stroke-width="6"/><rect x="74" y="20" width="52" height="24" rx="6" fill="#9aa6c8" stroke="#1a2238" stroke-width="6"/><g stroke="#1a2238" stroke-width="7" stroke-linecap="round"><path d="M64 74h66M64 100h72M64 126h50M64 152h66"/></g><path d="M64 74h24M64 126h18" stroke="#e2673b" stroke-width="7" stroke-linecap="round"/></symbol>
+<symbol id="f-2" viewBox="0 0 200 200"><path d="M30 80L100 34l70 46z" fill="#e2673b" stroke="#1a2238" stroke-width="6" stroke-linejoin="round"/><rect x="42" y="80" width="116" height="92" fill="#fff" stroke="#1a2238" stroke-width="6"/><rect x="80" y="104" width="44" height="40" rx="4" fill="#4f63e6" stroke="#1a2238" stroke-width="5"/><path d="M10 124h58M52 110l16 14l-16 14" stroke="#1a2238" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 124h58M52 110l16 14l-16 14" stroke="#ffcf5a" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="30" y="170" width="140" height="12" rx="4" fill="#9aa6c8" stroke="#1a2238" stroke-width="5"/></symbol>
+<symbol id="f-3" viewBox="0 0 200 200"><path d="M100 54c-22-14-50-16-74-10v112c24-6 52-4 74 10z" fill="#fff" stroke="#1a2238" stroke-width="6" stroke-linejoin="round"/><path d="M100 54c22-14 50-16 74-10v112c-24-6-52-4-74 10z" fill="#e8dfc6" stroke="#1a2238" stroke-width="6" stroke-linejoin="round"/><g stroke="#1a2238" stroke-width="5" stroke-linecap="round"><path d="M42 78h40M42 98h40M42 118h30M118 78h40M118 98h30"/></g><rect x="120" y="114" width="44" height="36" rx="6" fill="#ffcf5a" stroke="#1a2238" stroke-width="5"/><path d="M130 114v-10a12 12 0 0 1 24 0v10" fill="none" stroke="#1a2238" stroke-width="5"/></symbol>
+<symbol id="f-4" viewBox="0 0 200 200"><path d="M30 36h140" stroke="#1a2238" stroke-width="9" stroke-linecap="round"/><path d="M100 36v52" stroke="#1a2238" stroke-width="5"/><rect x="80" y="88" width="40" height="28" rx="3" fill="#e2673b" stroke="#1a2238" stroke-width="5"/><path d="M100 124v16M92 132l8 9l8-9" stroke="#1a2238" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><g stroke="#1a2238" stroke-width="5"><rect x="14" y="148" width="52" height="34" rx="6" fill="#9aa6c8"/><rect x="74" y="148" width="52" height="34" rx="6" fill="#5fe0a0"/><rect x="134" y="148" width="52" height="34" rx="6" fill="#9aa6c8"/></g></symbol>
+<symbol id="f-5" viewBox="0 0 200 200"><g stroke="#1a2238" stroke-width="5"><rect x="40" y="70" width="40" height="30" fill="#e2673b"/><rect x="80" y="70" width="40" height="30" fill="#4f63e6"/><rect x="120" y="70" width="40" height="30" fill="#5fe0a0"/><rect x="60" y="40" width="40" height="30" fill="#ffcf5a"/><rect x="100" y="40" width="40" height="30" fill="#e2673b"/><rect x="40" y="100" width="40" height="30" fill="#4f63e6"/><rect x="80" y="100" width="40" height="30" fill="#ffcf5a"/><rect x="120" y="100" width="40" height="30" fill="#4f63e6"/></g><path d="M14 130h172l-22 44H36z" fill="#b06e42" stroke="#1a2238" stroke-width="6" stroke-linejoin="round"/></symbol>
+<symbol id="f-6" viewBox="0 0 200 200"><circle cx="100" cy="100" r="44" fill="#fff" stroke="#1a2238" stroke-width="6"/><path d="M100 100l24-18" stroke="#e2673b" stroke-width="7" stroke-linecap="round"/><circle cx="100" cy="100" r="7" fill="#1a2238"/><path d="M40 74a66 66 0 0 1 108-26" fill="none" stroke="#2f9e68" stroke-width="11" stroke-linecap="round"/><path d="M152 26v26h-26" fill="none" stroke="#2f9e68" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="M160 126a66 66 0 0 1-108 26" fill="none" stroke="#2f9e68" stroke-width="11" stroke-linecap="round"/><path d="M48 174v-26h26" fill="none" stroke="#2f9e68" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="f-7" viewBox="0 0 200 200"><circle cx="100" cy="106" r="70" fill="#fff" stroke="#1a2238" stroke-width="7"/><path d="M100 106V62M100 106l30 18" stroke="#1a2238" stroke-width="8" stroke-linecap="round"/><g fill="#1a2238"><circle cx="100" cy="48" r="5"/><circle cx="158" cy="106" r="5"/><circle cx="100" cy="164" r="5"/><circle cx="42" cy="106" r="5"/></g><path d="M58 30l-20 16M142 30l20 16" stroke="#1a2238" stroke-width="9" stroke-linecap="round"/></symbol>
+<symbol id="f-8" viewBox="0 0 200 200"><path d="M100 22l62 20v48c0 44-30 70-62 84c-32-14-62-40-62-84V42z" fill="#45c486" stroke="#1a2238" stroke-width="7" stroke-linejoin="round"/><path d="M72 100l20 20l38-42" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="f-9" viewBox="0 0 200 200"><path d="M40 50v100c0 11 27 20 60 20s60-9 60-20V50" fill="#4f63e6" stroke="#1a2238" stroke-width="6"/><path d="M40 84c0 11 27 20 60 20s60-9 60-20M40 118c0 11 27 20 60 20s60-9 60-20" fill="none" stroke="#1a2238" stroke-width="5"/><ellipse cx="100" cy="50" rx="60" ry="20" fill="#9fdcff" stroke="#1a2238" stroke-width="6"/></symbol>
+<symbol id="t-port" viewBox="0 0 200 200"><path d="M20 160h160v20H20z" fill="#9aa6c8" stroke="#1a2238" stroke-width="5"/><path d="M50 160V60h10v100M60 64l70 0M120 64v40" stroke="#1a2238" stroke-width="6" fill="none" stroke-linecap="round"/><rect x="108" y="104" width="26" height="18" fill="#e2673b" stroke="#1a2238" stroke-width="4"/><g stroke="#1a2238" stroke-width="4"><rect x="80" y="130" width="34" height="30" fill="#4f63e6"/><rect x="114" y="130" width="34" height="30" fill="#ffcf5a"/><rect x="148" y="130" width="30" height="30" fill="#5fe0a0"/></g></symbol>
+<symbol id="c-gui" viewBox="0 0 100 100">
+<path d="M12 104c0-24 16-37 38-37s38 13 38 37z" fill="#27335f" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M39 69l11 14l11-14l-4-6H43z" fill="#fff" stroke="#1a2238" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="40" cy="90" r="2.4" fill="#ffcf5a" stroke="#1a2238" stroke-width="1.2"/><circle cx="60" cy="90" r="2.4" fill="#ffcf5a" stroke="#1a2238" stroke-width="1.2"/>
+<path d="M25 54c-7-27 8-40 25-40s32 13 25 40c0 5-2 13-6 15H31c-4-2-6-10-6-15z" fill="#5a3825" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<ellipse cx="50" cy="48" rx="19" ry="21" fill="#c98e64" stroke="#1a2238" stroke-width="2.6"/>
+<path d="M31 45c2-11 10-15 19-15s17 4 19 15c-6-6-12-8-19-8s-13 2-19 8z" fill="#5a3825"/>
+<path d="M27 29c6-17 40-17 46 0l-1 8H28z" fill="#f6f8fd" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M21 37c17-8 41-8 58 0c-5 6-53 6-58 0z" fill="#1a2238"/>
+<path d="M50 20v9M46 26q4 5 8 0" stroke="#e0a72e" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<ellipse cx="42" cy="50" rx="3.2" ry="4.2" fill="#1a2238"><animate attributeName="ry" values="4.2;4.2;0.5;4.2;4.2" keyTimes="0;.46;.5;.54;1" dur="5s" repeatCount="indefinite"/></ellipse>
+<ellipse cx="58" cy="50" rx="3.2" ry="4.2" fill="#1a2238"><animate attributeName="ry" values="4.2;4.2;0.5;4.2;4.2" keyTimes="0;.46;.5;.54;1" dur="5s" repeatCount="indefinite"/></ellipse>
+<path d="M43 58q7 6 14 0" fill="none" stroke="#1a2238" stroke-width="2.4" stroke-linecap="round"/></symbol>
+<symbol id="c-pan" viewBox="0 0 100 100">
+<path d="M30 32L20 8l20 14M70 32L80 8L60 22" fill="#b8322c" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M12 102c0-44 14-72 38-72s38 28 38 72z" fill="#e0483f" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M66 40l-6 12l7 4l-5 12" fill="none" stroke="#8a1f1a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="38" cy="54" rx="7" ry="8" fill="#fff" stroke="#1a2238" stroke-width="2"/><ellipse cx="62" cy="54" rx="7" ry="8" fill="#fff" stroke="#1a2238" stroke-width="2"/>
+<circle cx="40" cy="56" r="3.4" fill="#1a2238"/><circle cx="60" cy="56" r="3.4" fill="#1a2238"/>
+<path d="M28 42l16 6M72 42l-16 6" stroke="#1a2238" stroke-width="3.2" stroke-linecap="round"/>
+<path d="M32 70q18 16 36 0q-18 5-36 0z" fill="#fff" stroke="#1a2238" stroke-width="2.2" stroke-linejoin="round"/>
+<path d="M41 72v5M50 73v6M59 72v5" stroke="#1a2238" stroke-width="1.6"/>
+<path d="M86 4l-10 18h8l-8 16l18-22h-8l6-12z" fill="#ffcf5a" stroke="#1a2238" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="c-prz" viewBox="0 0 100 100">
+<path d="M36 80v12M64 80v12" stroke="#1a2238" stroke-width="2.6"/><path d="M27 94c0-5 12-5 12 0zM61 94c0-5 12-5 12 0z" fill="#7a4a1c" stroke="#1a2238" stroke-width="2.6"/>
+<rect x="15" y="18" width="70" height="66" rx="10" fill="#f8cb5c" stroke="#1a2238" stroke-width="2.6"/>
+<path d="M15 28a10 10 0 0 1 10-10h50a10 10 0 0 1 10 10v10H15z" fill="#e2673b" stroke="#1a2238" stroke-width="2.6"/>
+<rect x="30" y="9" width="8" height="18" rx="4" fill="#f6f8fd" stroke="#1a2238" stroke-width="2.6"/><rect x="62" y="9" width="8" height="18" rx="4" fill="#f6f8fd" stroke="#1a2238" stroke-width="2.6"/>
+<text x="50" y="35" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="11" fill="#fff">SEXTA</text>
+<ellipse cx="39" cy="57" rx="5" ry="6" fill="#fff" stroke="#1a2238" stroke-width="2"/><ellipse cx="61" cy="57" rx="5" ry="6" fill="#fff" stroke="#1a2238" stroke-width="2"/><circle cx="40" cy="58" r="2.6" fill="#1a2238"/><circle cx="60" cy="58" r="2.6" fill="#1a2238"/>
+<path d="M30 47l14 5M70 47l-14 5" stroke="#1a2238" stroke-width="3" stroke-linecap="round"/><path d="M41 73q9-6 18 0" stroke="#1a2238" stroke-width="3" fill="none" stroke-linecap="round"/></symbol>
+</defs></svg>
+
+<div id="rotate" role="status"><svg viewBox="0 0 200 200" aria-hidden="true"><rect x="62" y="24" width="76" height="152" rx="14" fill="#ffcf5a" stroke="#fff" stroke-width="7"/><rect x="72" y="40" width="56" height="110" rx="4" fill="#1b2f6e"/></svg><b>Gire o celular para a horizontal</b><span>O jogo do ponto 04 (Kubernetes e OKD) foi feito para a tela deitada.</span></div>
+
+<div id="stage">
+<script>
+/* Ajusta o palco de 1600x900 à tela assim que ele existe. */
+(function(){var s=document.getElementById('stage');
+ function f(){var k=Math.min(innerWidth/1600,innerHeight/900);s.style.transform='scale('+k+') translate(-50%,-50%)'}
+ f();addEventListener('resize',f);addEventListener('orientationchange',function(){setTimeout(f,250)});
+ if(window.visualViewport)visualViewport.addEventListener('resize',f);})();
+</script>
+
+  <div id="arrival">
+    <div class="sun"></div>
+    <svg class="port" viewBox="0 0 200 200" aria-hidden="true"><use href="#t-port"/></svg>
+    <div class="sea"></div>
+    <div class="big"><svg viewBox="0 0 200 120" aria-hidden="true"><use href="#c-ship"/></svg></div>
+    <div class="sea2"></div>
+    <div class="cap">
+      <p class="label">Jogo de autoestudo · Ponto 04 do laboratório de plataforma de dados</p>
+      <p class="title">O caminho de um manifesto</p>
+      <p class="sub">Kubernetes e OKD (a distribuição comunitária do Kubernetes): do <code>kubectl apply</code> até o pipeline da VendaJá rodando num cluster.</p>
+    </div>
+    <button class="cta" id="cta" type="button">▶ Começar a viagem</button>
+    <p class="keys">Setas avançam e voltam · M liga e desliga o som</p>
+  </div>
+
+  <div id="hud">
+    <span class="mission"><b>Ponto 04</b> · Kubernetes e OKD</span>
+    <span class="sp"></span>
+    <span class="stat alt" id="hstop">Parada atual: <b>partida</b></span>
+    <span class="stat" id="bagstat">Mochila: <b id="h-bag">0</b> de 8 itens</span>
+    <span class="stat alt" id="hscore">Exercícios certos: <b id="h-sc">0</b> de 8</span>
+    <button id="snd" type="button" title="M liga e desliga o som">♪ Som desligado (toque ou M)</button>
+  </div>
+
+  <div id="map"></div>
+
+  <div id="scene">
+    <div class="scene" id="s-intro"><div class="invite">
+      <div class="left">
+        <p class="label">Você está convidado a embarcar</p>
+        <p class="title">O caminho de um manifesto</p>
+        <p class="sub">Oito paradas, na ordem em que um manifesto anda pelo cluster, até o banco de análise da VendaJá.</p>
+        <p class="why r" data-r="1"><b>Por que um porto:</b> um manifesto de carga passa pelo porto na mesma ordem em que um manifesto YAML passa pelo cluster: guichê, livro, despacho, navio, conferência. E o que embarca são contêineres.</p>
+      </div>
+      <div class="ticket">
+        <p class="th">Bilhete de embarque</p>
+        <dl>
+          <dt>Quem</dt><dd>Você, estudando sozinho</dd>
+          <dt>Guia</dt><dd>Marina, mestre do porto</dd>
+          <dt>Rota</dt><dd>8 paradas: do <code>kubectl</code> ao OKD</dd>
+          <dt>Destino</dt><dd>O banco de análise da VendaJá</dd>
+          <dt>Tesouro</dt><dd>Explicar o cluster e rodar o pipeline da VendaJá nele</dd>
+        </dl>
+      </div>
+    </div></div>
+
+    <div class="scene" id="s-route">
+      <p class="label">A rota da viagem</p>
+      <p class="title" style="font-size:44px">Oito paradas, na ordem em que o manifesto anda</p>
+      <div class="chips r" data-r="1" id="chips"></div>
+      <p class="note r" data-r="2">Em cada parada: <b>uma pergunta</b>, <b>um princípio</b>, <b>um item para a mochila</b>, <b>a VendaJá</b> e <b>um exercício</b>.</p>
+      <div class="case vj r" data-r="3"><span>Na VendaJá</span><b>A carga desta viagem é o <code>pipeline-vendas.yaml</code>: ConfigMap, Secret e CronJob que copiam pedidos para o banco de análise. No guia, o pipeline simula isso gerando pedidos falsos.</b></div>
+    </div>
+
+    <div class="scene" id="s-bag">
+      <p class="label">A mochila completa · um item por parada</p>
+      <div class="bag" id="bag"></div>
+    </div>
+
+    <div class="scene" id="s-end"><div class="endg">
+      <div class="score" id="score"></div>
+      <div class="nextc">
+        <p class="k ok">Próximo passo, fora do jogo</p>
+        <p>Rode a seção <b>Mão na massa</b> do guia: Passos 1 a 7 no minikube; depois o Passo 8 no CRC (OpenShift Local) com o preset <code>okd</code>.</p>
+        <p>Teste final: explique em voz alta o caminho do <code>pipeline-vendas</code>, do <code>kubectl apply</code> até o log, sem abrir o guia.</p>
+        <div style="display:flex;gap:10px;margin-top:auto"><button class="btn sec" type="button" id="brestart">Voltar ao início (mantém as respostas)</button><button class="btn" type="button" id="bwipe">Recomeçar do zero (apaga as respostas)</button></div>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="ov" id="defn">
+    <div class="hd"><p class="label">Antes de zarpar</p><p class="title">Cinco palavras de que a rota depende</p></div>
+    <div class="tiles">
+      <div class="tile step" data-d="1"><svg viewBox="0 0 200 200"><use href="#t-port"/></svg><b>Cluster</b><p>Um control plane e um ou mais nodes de trabalho.</p><p class="port">No porto: o porto inteiro</p></div>
+      <div class="tile step" data-d="2"><svg viewBox="0 0 200 200"><use href="#f-2"/></svg><b>Control plane</b><p>Coordena o cluster: agenda aplicações, mantém o estado desejado, escala e aplica atualizações.</p><p class="port">No porto: a capitania</p></div>
+      <div class="tile step" data-d="3"><svg viewBox="0 0 200 200"><use href="#c-ship"/></svg><b>Node</b><p>Máquina de trabalho, virtual ou física, gerenciada pelo control plane.</p><p class="port">No porto: um navio de carga</p></div>
+      <div class="tile step" data-d="4"><svg viewBox="0 0 200 200"><use href="#f-5"/></svg><b>Pod</b><p>A menor unidade implantável: um ou mais containers com rede e armazenamento compartilhados. Efêmero.</p><p class="port">No porto: os contêineres que embarcam juntos</p></div>
+      <div class="tile step" data-d="5"><svg viewBox="0 0 200 200"><use href="#f-1"/></svg><b>Objeto</b><p>Um registro de intenção, escrito num manifesto YAML (texto com chave e valor): depois de criado, o sistema trabalha para que ele exista.</p><p class="port">No porto: o manifesto de carga</p></div>
+    </div>
+  </div>
+
+  <div class="ov" id="why">
+    <div class="hd"><p class="label">Por que isso importa</p><p class="title">O que o cluster faz por um pipeline de dados</p></div>
+    <div class="rows">
+      <div class="row step" data-d="1"><i>1 · Execução em lote</i><b>Roda carga de lote</b><p>Além de serviços, administra lotes e substitui containers que falham. Um pipeline de ingestão é carga de lote.</p></div>
+      <div class="row step" data-d="2"><i>2 · Autocorreção</i><b>Corrige sozinho</b><p>Reinicia containers que falham, substitui containers e mata os que não respondem à verificação de saúde.</p></div>
+      <div class="row step" data-d="3"><i>3 · Segredos e configuração</i><b>Senha fora da imagem</b><p>Senhas, tokens e chaves ficam fora da imagem e podem ser atualizados sem reconstruí-la.</p></div>
+      <div class="row step" data-d="4"><i>4 · Encaixe automático</i><b>Distribui pelos nodes</b><p>Você diz quanta CPU e memória cada container precisa; o Kubernetes distribui os containers pelos nodes.</p></div>
+    </div>
+    <div class="vjl step" data-d="4"><div class="case vj"><span>Na VendaJá</span><b>O pipeline que copia pedidos, pagamentos e lojas para o banco de análise precisa das quatro: rodar no horário, de novo se falhar, com o token fora da imagem.</b></div></div>
+  </div>
+
+  <div class="ov" id="goal">
+    <div class="hd"><p class="label">O norte desta viagem</p><p class="title">O objetivo, em uma frase</p></div>
+    <div class="gbox">
+      <div class="gbig"><p class="k">Ao final, você consegue</p><p class="t">Explicar o caminho de um manifesto, do <code>kubectl</code> até o Pod, e rodar o pipeline da VendaJá como CronJob no Kubernetes e no OKD.</p></div>
+      <p class="tre"><b>O tesouro:</b> explicar isso a outra pessoa sem abrir o guia. <b>A prova:</b> oito exercícios, um por parada; o placar fica salvo neste navegador.</p>
+    </div>
+  </div>
+
+  <div class="ov" id="sail">
+    <div class="hd"><p class="label" id="saillab">Parada 1 de 8</p><p class="title" id="sailname">O cais de embarque</p><p class="real" id="sailreal">kubectl apply e o manifesto</p><p class="pk">Princípio desta parada</p><p class="prp" id="sailpr">Declare o destino, não os passos</p></div>
+    <div class="sign"><svg viewBox="0 0 200 200" aria-hidden="true"><use id="sailfig" href="#f-1"/></svg></div>
+    <div class="sea"></div>
+    <div class="bigs"><svg viewBox="0 0 200 120" aria-hidden="true"><use href="#c-ship"/></svg></div>
+  </div>
+
+  <div class="ov" id="quiz" aria-live="polite"></div>
+
+  <div id="dlg">
+    <svg id="face" viewBox="0 0 100 100" aria-hidden="true"><use id="faceuse" href="#c-gui"/></svg>
+    <div id="txt"><p id="who">Marina · mestre do porto, sua guia</p><p id="say" aria-live="polite"></p></div>
+    <div id="nav">
+      <div class="row"><button id="bprev" type="button">◀ Anterior</button><button id="bnext" type="button">Próximo ▶</button></div>
+      <p class="cnt" id="cnt">Fala 1 de 89</p>
+      <p class="keys">Setas: avançar e voltar · M: som</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var KEY='lab-data-platform:04-kubernetes-e-okd:jogo';
+  var NAMES={gui:'Marina · mestre do porto, sua guia',pan:'Pane · a falha que o guia avisa',prz:'Prazo · o relatório é sexta'};
+  var POS=[[64,108],[190,84],[340,130],[490,84],[640,130],[790,84],[940,130],[1090,84],[1240,130],[1408,108]];
+
+  // As oito paradas. Fonte: README do ponto 04 (seção indicada em src).
+  var STOPS=[null,
+    {port:'O cais de embarque',real:'kubectl apply e o manifesto',map:'kubectl',q:'O que você entrega ao cluster?',pr:'Declare o destino, não os passos',
+     item:'Manifesto: spec e status',
+     t:'Todo manifesto tem <code>apiVersion</code>, <code>kind</code>, <code>metadata</code> e <code>spec</code>. O <code>spec</code> é o estado desejado, que você escreve; o <code>status</code> é o estado atual, que o Kubernetes atualiza. O objeto é um registro de intenção.',
+     src:'Do guia: Termos do Kubernetes',
+     vj:'O <code>pipeline-vendas.yaml</code> traz ConfigMap (lote e código), Secret (token) e um CronJob a cada 2 minutos, sem <code>metadata.namespace</code> fixo, para rodar igual no OKD. No guia ele gera pedidos falsos; na VendaJá, copia pedidos para o banco de análise.',
+     hl:['you']},
+    {port:'A capitania',real:'kube-apiserver',map:'API server',q:'Por onde o manifesto entra no cluster?',pr:'Tudo passa por uma porta só',
+     item:'kube-apiserver: a porta única',
+     t:'Expõe a API (interface de programação) HTTP do Kubernetes. Você, o scheduler, os controllers e o kubelet falam com o cluster por ele. Um controller normalmente não executa a ação sozinho: manda mensagens ao API server.',
+     src:'Do guia: Os componentes do cluster',
+     vj:'<code>kubectl apply -f pipeline-vendas.yaml</code> entrega os três objetos ao API server. No OKD, <code>oc apply -f</code> faz o mesmo: o OKD é um Kubernetes certificado, e o <code>kubectl</code> funciona contra ele.',
+     hl:['api']},
+    {port:'O livro de registros',real:'etcd, Secret e ConfigMap',map:'etcd',q:'Onde fica guardado o que você pediu?',pr:'Segredo fora da imagem, e o livro protegido',
+     item:'Secret e ConfigMap, guardados no etcd',
+     t:'O etcd guarda todos os dados do API server. Secret leva senha, token ou chave, para não ficarem no código nem na imagem; ConfigMap leva dado não confidencial, até 1 MiB. Por padrão, o Secret fica sem criptografia no etcd.',
+     src:'Do guia: Componentes; Termos do Kubernetes; Erros comuns, item 2',
+     vj:'O token de escrita no banco de análise entra por <code>secretKeyRef</code> como <code>DESTINO_TOKEN</code>, e o log mostra só as três primeiras letras. <code>lote_tamanho</code> e <code>pipeline.py</code> vêm do ConfigMap.',
+     hl:['etcd']},
+    {port:'O despacho',real:'kube-scheduler',map:'scheduler',q:'Em qual node o Pod vai rodar?',pr:'Diga quanto precisa; o cluster encaixa',
+     item:'kube-scheduler: escolhe o node',
+     t:'Procura Pods ainda sem node e escolhe um node adequado para cada um. Você diz quanta CPU e memória cada container precisa, e o Kubernetes distribui os containers pelos nodes.',
+     src:'Do guia: Os componentes do cluster; O problema que o Kubernetes resolve',
+     vj:'Cada execução do <code>pipeline-vendas</code> vira um Pod sem node, e o scheduler escolhe onde ele roda. No CRC (OpenShift Local) com o preset <code>okd</code>, há um node só, que é control plane e worker ao mesmo tempo.',
+     hl:['sched']},
+    {port:'A bordo',real:'kubelet, container runtime e Pod',map:'kubelet e Pod',q:'Quem liga o container, e quanto tempo ele dura?',pr:'O Pod é descartável: nunca crie Pod solto',
+     item:'kubelet e Pod efêmero',
+     t:'O kubelet, em cada node, garante que os Pods estejam rodando e pede ao container runtime, o software que de fato roda os containers. O Pod é efêmero e quase nunca é criado diretamente: quem cria é um Job ou um Deployment.',
+     src:'Do guia: Componentes; Termos do Kubernetes; Erros comuns, item 3',
+     vj:'O Pod roda <code>python:3.12-slim</code> com <code>/app/pipeline.py</code> montado do ConfigMap, só leitura. Se o pipeline guardar estado, como o <code>state.json</code> do Singer, esse estado sai do Pod: volume ou banco.',
+     hl:['kubelet','rt','pod']},
+    {port:'O conferente',real:'controller e loop de reconciliação',map:'Reconciliação',q:'Quem garante que o cluster continue como você pediu?',pr:'Desejado contra atual, sem parar',
+     item:'Controller: o loop de reconciliação',
+     t:'Como um termostato: observa o cluster, compara com o <code>spec</code> e pede mudanças para aproximar o atual do desejado; o resultado aparece no <code>status</code>. Não existe rodar uma vez e pronto; são muitos controllers pequenos, não um grande.',
+     src:'Do guia: O loop de reconciliação; Termos do Kubernetes',
+     vj:'Passo 6 do guia: <code>suspend: true</code> no CronJob e <code>kubectl apply</code>. A coluna SUSPEND vira True e nenhum Job novo nasce. Você não mandou parar: mudou o estado desejado, e o controller de CronJob ajustou.',
+     hl:['ctrl']},
+    {port:'A linha regular',real:'CronJob e Job',map:'CronJob',q:'Como o pipeline roda no horário, e se rodar duas vezes?',pr:'Rodar duas vezes não pode duplicar dados',
+     item:'CronJob idempotente',
+     t:'O CronJob cria Jobs numa agenda cron (<code>schedule</code>; fuso em <code>timeZone</code>, nunca dentro do schedule). <code>Forbid</code> pula a execução nova se a anterior não terminou. No Job: <code>backoffLimit</code> (padrão 6) e <code>activeDeadlineSeconds</code>.',
+     src:'Do guia: Mão na massa, Passo 3; Erros comuns, itens 1 e 4',
+     vj:'O <code>pipeline-vendas</code> roda a cada 2 minutos, em <code>Etc/UTC</code> (horário universal), com <code>Forbid</code>. Esse intervalo é o atraso máximo do banco de análise, o modelo de leitura: a consistência eventual que a VendaJá aceita.',
+     hl:['ctrl','pod']},
+    {port:'O porto OKD',real:'o que o OKD acrescenta',map:'OKD',q:'O que muda quando o cluster é OKD?',pr:'Mesmos objetos; mudam os acréscimos e a segurança padrão',
+     item:'SCC restricted-v2 e os acréscimos do OKD',
+     t:'A SCC (Security Context Constraints) <code>restricted-v2</code> exige UID (número do usuário) da faixa do project, descarta todas as capabilities e usa seccomp <code>runtime/default</code>. O OKD também traz Project, Route, BuildConfig, ImageStream, Operators, console web e a CLI <code>oc</code>.',
+     src:'Do guia: O que o OKD acrescenta; Segurança restrita por padrão',
+     vj:'O mesmo <code>pipeline-vendas.yaml</code>, sem mudar uma linha: <code>oc new-project lab-dados</code> e <code>oc apply -f</code>. O script só lê <code>/app</code> e escreve no stdout, então não depende de root. Nunca rode em <code>default</code>, <code>kube-system</code> ou <code>openshift-*</code>.',
+     hl:['okd']}
+  ];
+  var DEST={port:'A doca do banco de análise',real:'o modelo de leitura da VendaJá',pr:'Os pedidos chegaram'};
+
+  // Os oito exercícios. ok = índice certo (múltipla escolha); b = balde certo (classificar).
+  var EX={
+    ex1:{stop:1,type:'cls',q:'spec ou status? No CronJob e no Job do pipeline-vendas, quem escreve cada informação?',
+      hint:'<b>spec</b> = o que você quer; você escreve. <b>status</b> = o que aconteceu; o Kubernetes escreve. A escolha de cada cartão fica valendo.',
+      bk:['spec (você)','status (Kubernetes)'],
+      items:[
+        {t:'A agenda: schedule "*/2 * * * *"',b:0,fb:'É desejo seu: a agenda vai no spec do CronJob, e o controller cria Jobs a partir dela.'},
+        {t:'O Job foi marcado como concluído',b:1,fb:'Quem marca é o controller de Job, quando o trabalho termina. É estado atual: status.'},
+        {t:'suspend: true',b:0,fb:'Você muda o desejado e o controller ajusta. No Passo 6, isso pausa a agenda sem ordem de parar.'},
+        {t:'Quantos Pods do Job terminaram com sucesso',b:1,fb:'Contar o que aconteceu é trabalho do Kubernetes. Você só define as tentativas aceitas (backoffLimit).'}
+      ]},
+    ex2:{stop:2,type:'mc',q:'O controller de Job precisa de um Pod novo para rodar o pipeline da VendaJá. O que ele faz?',
+      hint:'Clique na resposta. O retorno explica o porquê, certo ou errado; depois, clique nas outras para ler o porquê de cada uma.',ok:1,
+      opts:[
+        {t:'Roda o container ele mesmo, no node mais livre.',fb:'O controller de Job não roda containers. Ele pede Pods ao API server e garante que os kubelets rodem o número certo deles.'},
+        {t:'Pede ao API server que crie o Pod.',fb:'Um controller normalmente não executa a ação sozinho: manda mensagens ao API server, que têm efeitos colaterais úteis.'},
+        {t:'Grava o Pod direto no etcd.',fb:'O etcd guarda os dados do API server, e é o API server quem lê e grava nele. Os componentes falam com o cluster pelo API server.'},
+        {t:'Manda o kubelet do node rodar o container.',fb:'No desenho do guia, o kubelet busca no API server os Pods do seu node e reporta o status por ele. O pedido passa pelo API server.'}
+      ]},
+    ex3:{stop:3,type:'cls',q:'ConfigMap ou Secret? Onde cada dado do pipeline da VendaJá deve entrar?',
+      hint:'<b>ConfigMap</b> = dado não confidencial. <b>Secret</b> = senha, token ou chave. A escolha de cada cartão fica valendo.',
+      bk:['ConfigMap','Secret'],
+      items:[
+        {t:'lote_tamanho: "5"',b:0,fb:'Parâmetro sem sigilo: ConfigMap, lido como LOTE_TAMANHO por configMapKeyRef.'},
+        {t:'O token de escrita no banco de análise',b:1,fb:'Dado sensível vai em Secret, fora do código e da imagem. Mesmo assim, por padrão fica sem criptografia no etcd.'},
+        {t:'O código pipeline.py',b:0,fb:'No guia, o código mora no ConfigMap e é montado em /app; assim não é preciso construir imagem. O limite é 1 MiB.'},
+        {t:'A senha de leitura do banco multilojas de origem',b:1,fb:'Senha é dado sensível: Secret. ConfigMap não oferece sigilo nenhum.'}
+      ]},
+    ex4:{stop:4,type:'mc',q:'O scheduler acabou de escolher o node do Pod do pipeline-vendas. Quem faz o container rodar de fato?',
+      hint:'Clique na resposta. O retorno explica o porquê, certo ou errado.',ok:1,
+      opts:[
+        {t:'O kube-scheduler, que já escolheu o node.',fb:'O scheduler só procura Pods sem node e escolhe um node para cada um. Ele não roda containers.'},
+        {t:'O kubelet daquele node, pelo container runtime.',fb:'O kubelet garante que os Pods do seu node estejam rodando e pede ao container runtime, o software que de fato roda os containers.'},
+        {t:'O etcd, que guarda o Pod.',fb:'O etcd só armazena, de forma consistente, os dados do API server. Ele não executa nada.'},
+        {t:'O kube-proxy.',fb:'O kube-proxy, opcional, mantém regras de rede nos nodes para implementar Services. Não roda containers.'}
+      ]},
+    ex5:{stop:5,type:'ord',q:'Ponha em ordem o caminho do CronJob pipeline-vendas, do kubectl apply até o log.',
+      hint:'Clique nos passos da esquerda na ordem em que acontecem. Errou o clique? Use "Desfazer o último passo".',
+      items:[
+        'kubectl apply envia o manifesto; o API server grava o objeto, guardado no etcd.',
+        'Na hora da agenda, o controller de CronJob cria um Job a partir do jobTemplate.',
+        'O controller de Job pede ao API server que crie o Pod.',
+        'O scheduler escolhe o node; o kubelet desse node faz o runtime rodar o container.',
+        'O controller de Job marca o Job como concluído; kubectl logs mostra a saída.'
+      ],
+      shuf:[3,0,4,2,1],
+      okfb:'Primeiro se registra, depois se agenda, depois se pede o Pod, depois se escolhe o node e se roda. Cada passo passa pelo API server.',
+      nofb:'A ordem certa está à esquerda. Pense no porto: o manifesto é registrado, a linha regular dispara, o pedido de embarque passa pela capitania, o despacho escolhe o navio e o contramestre embarca.'},
+    ex6:{stop:6,type:'mc',q:'Você aplicou suspend: true no CronJob pipeline-vendas enquanto um Job dele estava rodando. O que acontece?',
+      hint:'Clique na resposta. O retorno explica o porquê, certo ou errado.',ok:1,
+      opts:[
+        {t:'O Job em andamento é interrompido na hora.',fb:'suspend não afeta Jobs já iniciados. Ele só impede que Jobs novos sejam criados.'},
+        {t:'O Job em andamento termina; nenhum Job novo nasce até suspend voltar a false.',fb:'Você mudou o estado desejado e o controller de CronJob ajustou. Mudar um CronJob só afeta Jobs criados depois.'},
+        {t:'O CronJob e os Jobs dele são apagados.',fb:'Apagar é kubectl delete cronjob. suspend só pausa a agenda: a coluna SUSPEND vira True.'},
+        {t:'Nada muda até alguém reiniciar o cluster.',fb:'O loop de reconciliação não espera reinício: o controller compara desejado e atual enquanto estiver rodando.'}
+      ]},
+    ex7:{stop:7,type:'mc',q:'Num mesmo horário, o CronJob criou dois Jobs do pipeline-vendas. O que mantém o banco de análise da VendaJá certo?',
+      hint:'Clique na resposta. O retorno explica o porquê, certo ou errado.',ok:1,
+      opts:[
+        {t:'Carga com append: inserir todas as linhas que chegarem.',fb:'Com append cego, a segunda execução grava os mesmos pedidos de novo: duplicados no banco de análise.'},
+        {t:'Carga com merge pela chave pedido_id.',fb:'O CronJob cria um Job aproximadamente uma vez: às vezes dois, às vezes nenhum. Com merge pela chave, rodar duas vezes dá o mesmo resultado. Isso é idempotência.'},
+        {t:'concurrencyPolicy: Forbid resolve sozinho.',fb:'Forbid só pula a execução nova se a anterior não terminou. E o próprio Job pode iniciar o programa duas vezes; só a carga idempotente protege.'},
+        {t:'Aumentar o backoffLimit.',fb:'backoffLimit é o número de novas tentativas antes de o Job falhar (padrão 6). Mais tentativas são mais execuções, não menos duplicação.'}
+      ]},
+    ex8:{stop:8,type:'cls',q:'Kubernetes puro ou acréscimo do OKD? Classifique o que o pipeline-vendas encontra.',
+      hint:'<b>Kubernetes puro</b> = já vem no Kubernetes e funciona igual no OKD. <b>OKD acrescenta</b> = só existe ou só é padrão no OKD.',
+      bk:['Kubernetes puro','OKD acrescenta'],
+      items:[
+        {t:'CronJob batch/v1',b:0,fb:'Os objetos batch/v1 são os mesmos no OKD; por isso o arquivo roda sem mudar uma linha.'},
+        {t:'Route: publica um Service numa URL',b:1,fb:'No Kubernetes puro: Service NodePort ou LoadBalancer. No OKD: oc expose svc <nome>.'},
+        {t:'Namespace',b:0,fb:'Namespace é do Kubernetes. O OKD acrescenta o Project, que liga o namespace a usuários autenticados.'},
+        {t:'BuildConfig: código-fonte vira imagem',b:1,fb:'O Kubernetes não compila nem faz deploy de código-fonte. O OKD faz, com Docker build, S2I (Source-to-image) ou Custom.'},
+        {t:'SCC restricted-v2 por padrão',b:1,fb:'Segurança restrita por padrão é do OKD: UID da faixa do project, sem capabilities, seccomp runtime/default.'},
+        {t:'ConfigMap e Secret',b:0,fb:'Estão no Kubernetes puro e funcionam igual no OKD.'}
+      ]}
+  };
+  var EXORDER=['ex1','ex2','ex3','ex4','ex5','ex6','ex7','ex8'];
+
+  // Roteiro: ov = tela sobre mapa e cena; st = posição do navio; scene/rev = cena e quantos itens revelar;
+  // bag = total na mochila; sail = placa da travessia; ex = exercício; pick = destaca os três itens; end = placar.
+  var B=[
+    {ov:'arrive',st:0,scene:'intro',rev:0,who:'gui',text:'Um manifesto vai atravessar o porto. Você vai junto.'},
+    {rev:1,who:'gui',text:'Seu bilhete de embarque: quem vai, com quem, por onde e para quê.'},
+    {ov:'defn',d:0,who:'gui',text:'Antes de zarpar: cinco palavras de que a rota depende.'},
+    {ov:'defn',d:1,who:'gui',text:'Cluster: um control plane e um ou mais nodes. No porto, é o porto inteiro.'},
+    {ov:'defn',d:2,who:'gui',text:'Control plane: coordena o cluster e mantém o estado desejado. É a capitania.'},
+    {ov:'defn',d:3,who:'gui',text:'Node: a máquina de trabalho, virtual ou física. Cada node é um navio de carga.'},
+    {ov:'defn',d:4,who:'gui',text:'Pod: um ou mais containers que rodam juntos. É o lote de contêineres que embarca junto.'},
+    {ov:'defn',d:5,who:'gui',text:'Objeto: um registro de intenção, escrito num manifesto YAML. É o manifesto de carga.'},
+    {ov:'why',d:0,who:'gui',text:'Por que isso importa para uma plataforma de dados?'},
+    {ov:'why',d:1,who:'gui',text:'Execução em lote: um pipeline de ingestão é carga de lote, e o container que falha é substituído.'},
+    {ov:'why',d:2,who:'gui',text:'Autocorreção: reinicia, substitui e mata o container que não responde à verificação de saúde.'},
+    {ov:'why',d:3,who:'gui',text:'Segredos e configuração: tokens ficam fora da imagem e mudam sem reconstruí-la.'},
+    {ov:'why',d:4,who:'gui',text:'Encaixe automático: você diz quanta CPU e memória precisa; ele distribui pelos nodes.'},
+    {ov:'why',d:4,who:'prz',text:'Pra que cluster? Põe um cron no servidor e pronto. O relatório é sexta.'},
+    {ov:'why',d:4,who:'gui',text:'Se aquele servidor cair, o cron cai junto. No cluster, o Job tenta de novo e o container que falha é substituído.'},
+    {ov:'goal',who:'gui',text:'O objetivo desta viagem, em uma frase.'},
+    {scene:'route',rev:1,who:'gui',text:'A rota: oito paradas, na ordem em que o manifesto anda.'},
+    {rev:2,who:'gui',text:'Em cada parada: pergunta, princípio, um item para a mochila, a VendaJá e um exercício.'},
+    {rev:3,who:'gui',text:'A carga desta viagem: o pipeline-vendas.yaml da VendaJá.'},
+    {who:'pan',text:'Eu sou a Pane. Apareço em cada aviso do guia. Não invento nada: eu sou o aviso.'},
+
+    {ov:'sail',sail:1,scene:'p1',rev:0,who:'gui',text:'Parada 1 de 8: o cais de embarque.'},
+    {st:1,rev:0,who:'gui',text:'O que você entrega ao cluster?'},
+    {rev:1,who:'gui',text:'Um registro de intenção: você declara o destino, não os passos.'},
+    {rev:2,bag:1,who:'gui',text:'Na mochila: o manifesto, com spec (o que você quer) e status (o que aconteceu).'},
+    {rev:3,who:'gui',text:'Na VendaJá: três objetos num arquivo, sem namespace fixo, para rodar igual no OKD.'},
+    {who:'prz',text:'Faz um script: A, depois B, depois C. É mais rápido.'},
+    {who:'gui',text:'O Kubernetes dispensa esse roteiro: controllers levam o atual ao desejado, por qualquer caminho.'},
+    {ov:'quiz',ex:'ex1',who:'gui',text:'Exercício: spec ou status? Classifique cada informação.'},
+
+    {ov:'sail',sail:2,scene:'p2',rev:0,who:'gui',text:'Parada 2 de 8: a capitania.'},
+    {st:2,rev:0,who:'gui',text:'Por onde o manifesto entra no cluster?'},
+    {rev:1,who:'gui',text:'Por uma porta só: tudo passa pelo API server.'},
+    {rev:2,bag:2,who:'gui',text:'Na mochila: o kube-apiserver, a API HTTP do cluster.'},
+    {rev:3,who:'gui',text:'Na VendaJá: kubectl apply ou oc apply entregam o pipeline-vendas.yaml ao API server.'},
+    {who:'gui',text:'Nem os controllers agem sozinhos: eles mandam mensagens ao API server.'},
+    {ov:'quiz',ex:'ex2',who:'gui',text:'Exercício: o que o controller de Job faz quando precisa de um Pod?'},
+
+    {ov:'sail',sail:3,scene:'p3',rev:0,who:'gui',text:'Parada 3 de 8: o livro de registros.'},
+    {st:3,rev:0,who:'gui',text:'Onde fica guardado o que você pediu?'},
+    {rev:1,who:'gui',text:'No etcd. E o que está no livro, quem tem acesso lê.'},
+    {rev:2,bag:3,who:'gui',text:'Na mochila: Secret para o que é sensível, ConfigMap para o resto.'},
+    {rev:3,who:'gui',text:'Na VendaJá: o token do banco de análise entra por Secret; lote e código, por ConfigMap.'},
+    {who:'prz',text:'Põe o token direto na imagem. O relatório é sexta.'},
+    {who:'pan',text:'Põe, sim. Aí, para trocar o token, só reconstruindo a imagem.'},
+    {who:'pan',text:'E tem mais: Secret fica sem criptografia no etcd por padrão. Quem cria Pods no namespace lê os Secrets dele.'},
+    {who:'gui',text:'A doc recomenda criptografia em repouso, RBAC (controle de acesso por papéis) com menor privilégio e provedor externo de segredos.'},
+    {ov:'quiz',ex:'ex3',who:'gui',text:'Exercício: ConfigMap ou Secret? Onde entra cada dado da VendaJá?'},
+
+    {ov:'sail',sail:4,scene:'p4',rev:0,who:'gui',text:'Parada 4 de 8: o despacho.'},
+    {st:4,rev:0,who:'gui',text:'Em qual node o Pod vai rodar?'},
+    {rev:1,who:'gui',text:'Você diz quanto precisa; o cluster encaixa.'},
+    {rev:2,bag:4,who:'gui',text:'Na mochila: o kube-scheduler, que escolhe um node para cada Pod sem node.'},
+    {rev:3,who:'gui',text:'Na VendaJá: cada execução vira um Pod sem node. No CRC, há um node só, que é control plane e worker.'},
+    {ov:'quiz',ex:'ex4',who:'gui',text:'Exercício: quem faz o container rodar de fato?'},
+
+    {ov:'sail',sail:5,scene:'p5',rev:0,who:'gui',text:'Parada 5 de 8: a bordo.'},
+    {st:5,rev:0,who:'gui',text:'Quem liga o container, e quanto tempo ele dura?'},
+    {rev:1,who:'gui',text:'O kubelet liga; o Pod é descartável.'},
+    {rev:2,bag:5,who:'gui',text:'Na mochila: kubelet e Pod. O kubelet faz o container runtime rodar o Pod.'},
+    {rev:3,who:'gui',text:'Na VendaJá: python:3.12-slim com o código montado do ConfigMap em /app. O estado precisa sair do Pod.'},
+    {who:'prz',text:'Cria o Pod na mão, é mais rápido que CronJob.'},
+    {who:'gui',text:'A doc manda criar Pods por um recurso de carga de trabalho, como Deployment ou Job, e não soltos.'},
+    {ov:'quiz',ex:'ex5',who:'gui',text:'Exercício: ponha em ordem o caminho do CronJob até o log.'},
+
+    {ov:'sail',sail:6,scene:'p6',rev:0,who:'gui',text:'Parada 6 de 8: o conferente.'},
+    {st:6,rev:0,who:'gui',text:'Quem garante que o cluster continue como você pediu?'},
+    {rev:1,who:'gui',text:'Como um termostato: compara desejado e atual, sem parar.'},
+    {rev:2,bag:6,who:'gui',text:'Na mochila: o controller e seu loop de reconciliação.'},
+    {rev:3,who:'gui',text:'Na VendaJá: suspend: true e apply. Nenhum Job novo nasce, e você não mandou parar.'},
+    {who:'gui',text:'É a base do GitOps: se o spec vem do Git, um agente compara Git e cluster e aplica a diferença.'},
+    {ov:'quiz',ex:'ex6',who:'gui',text:'Exercício: o que acontece com suspend: true no meio de um Job?'},
+
+    {ov:'sail',sail:7,scene:'p7',rev:0,who:'gui',text:'Parada 7 de 8: a linha regular.'},
+    {st:7,rev:0,who:'gui',text:'Como o pipeline roda no horário, e se rodar duas vezes?'},
+    {rev:1,who:'gui',text:'Rodar duas vezes não pode duplicar dados.'},
+    {rev:2,bag:7,who:'gui',text:'Na mochila: CronJob e Job, com agenda, fuso, tentativas e prazo.'},
+    {who:'pan',text:'Sou o Job que nasceu duas vezes no mesmo horário. Com append cego, pedidos em dobro no banco de análise.'},
+    {who:'gui',text:'O CronJob cria um Job aproximadamente uma vez: às vezes dois, às vezes nenhum. Carga com merge pela chave.'},
+    {rev:3,who:'gui',text:'Na VendaJá: a cada 2 minutos, em UTC, sem sobrepor. Esse intervalo é o atraso máximo do banco de análise.'},
+    {ov:'quiz',ex:'ex7',who:'gui',text:'Exercício: dois Jobs no mesmo horário. O que mantém o banco de análise certo?'},
+
+    {ov:'sail',sail:8,scene:'p8',rev:0,who:'gui',text:'Parada 8 de 8: o porto OKD.'},
+    {st:8,rev:0,who:'gui',text:'O que muda quando o cluster é OKD?'},
+    {rev:1,who:'gui',text:'Mesmos objetos; mudam os acréscimos e a segurança padrão.'},
+    {rev:2,bag:8,who:'gui',text:'Na mochila: a SCC restricted-v2 e o que o OKD acrescenta.'},
+    {who:'pan',text:'Minha imagem só roda como root. No minikube passou; no OKD, ganhei um UID da faixa do project e quebrei.'},
+    {who:'prz',text:'Então edita a SCC padrão e libera tudo. É sexta.'},
+    {who:'gui',text:'SCC padrão volta ao padrão em algumas atualizações: crie uma própria. Melhor ainda: imagem que não depende de root.'},
+    {rev:3,who:'gui',text:'Na VendaJá: o mesmo arquivo, sem mudar uma linha: oc new-project lab-dados e oc apply.'},
+    {ov:'quiz',ex:'ex8',who:'gui',text:'Exercício: Kubernetes puro ou acréscimo do OKD?'},
+
+    {ov:'sail',sail:9,scene:'bag',rev:0,who:'gui',text:'Destino: a doca do banco de análise da VendaJá.'},
+    {st:9,who:'gui',text:'A mochila completa: oito itens, um por parada.'},
+    {who:'prz',text:'Oito itens antes de sexta? É muita coisa.'},
+    {pick:true,who:'gui',text:'Comece por três: manifesto com spec, loop de reconciliação e CronJob idempotente.'},
+    {pick:true,who:'gui',text:'Com esses três você explica o cluster e põe o pipeline da VendaJá de pé sem duplicar pedidos.'},
+    {scene:'end',end:true,who:'gui',text:'Próximo passo: rodar os Passos 1 a 8 do guia, no minikube e depois no CRC.'}
+  ];
+
+  var stage=document.getElementById('stage'), dlg=document.getElementById('dlg'), quiz=document.getElementById('quiz');
+  var cur=0, lastBag=0, prevB=null;
+  function q(s,c){return [].slice.call((c||document).querySelectorAll(s))}
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+  // ---------- Progresso salvo neste navegador ----------
+  var S={cur:0,ans:{}};
+  try{var raw=localStorage.getItem(KEY); if(raw){var o=JSON.parse(raw); if(o&&typeof o==='object'){S.cur=+o.cur||0; S.ans=o.ans||{}}}}catch(e){}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+  function exState(id){
+    var e=EX[id], a=S.ans[id];
+    if(!a)return 'none';
+    if(e.type==='mc')return a.first===undefined?'none':(a.first===e.ok?'ok':'no');
+    if(e.type==='cls'){var n=0,good=0; e.items.forEach(function(it,i){if(a.sel&&a.sel[i]!==undefined){n++; if(a.sel[i]===it.b)good++}});
+      return n<e.items.length?'none':(good===n?'ok':'no')}
+    if(e.type==='ord'){var sq=a.seq||[]; if(sq.length<e.items.length)return 'none'; for(var k=0;k<sq.length;k++)if(sq[k]!==k)return 'no'; return 'ok'}
+    return 'none';
+  }
+  function score(){return EXORDER.filter(function(id){return exState(id)==='ok'}).length}
+
+  // ---------- Montagem das cenas ----------
+  function cluSVG(hl){
+    function on(k){return hl.indexOf(k)>=0||hl.indexOf('okd')>=0?' on':''}
+    function box(k,x,y,w,h,t,sm){return '<g class="box'+on(k)+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="8"/><text x="'+(x+w/2)+'" y="'+(y+(sm?h/2-1:h/2+6))+'" text-anchor="middle">'+t+'</text>'+(sm?'<text class="sm" x="'+(x+w/2)+'" y="'+(y+h/2+16)+'" text-anchor="middle">'+sm+'</text>':'')+'</g>'}
+    var okd=hl.indexOf('okd')>=0;
+    return '<svg class="clu" viewBox="0 0 460 236" role="img" aria-label="Desenho do cluster com a peça desta parada em destaque">'+
+      '<rect class="fr" x="114" y="2" width="344" height="128" rx="12"/><text class="frl" x="126" y="22">CONTROL PLANE</text>'+
+      '<rect class="fr" x="114" y="140" width="344" height="94" rx="12"/><text class="frl" x="126" y="160">NODE</text>'+
+      '<path class="ar" d="M98 58H128M282 52h8M206 72v8M366 72v8M232 196h8M340 196h8M180 168V140"/>'+
+      box('you',2,30,96,56,'Você','kubectl ou oc')+
+      box('api',128,30,152,40,'API server')+box('etcd',292,30,152,40,'etcd')+
+      box('sched',128,80,152,40,'scheduler')+box('ctrl',292,80,152,40,'controllers')+
+      box('kubelet',128,170,104,52,'kubelet')+box('rt',240,170,100,52,'runtime')+box('pod',348,170,100,52,'Pod')+
+      (okd?'<g class="box on"><rect x="2" y="140" width="100" height="94" rx="10"/><text x="52" y="178" text-anchor="middle">OKD</text><text class="sm" x="52" y="198" text-anchor="middle" style="fill:#1a2238">+ Route, SCC,</text><text class="sm" x="52" y="214" text-anchor="middle" style="fill:#1a2238">Project, oc…</text></g>':'')+
+      '</svg>';
+  }
+  function buildScenes(){
+    var sc=document.getElementById('scene'), html='';
+    for(var i=1;i<=8;i++){var s=STOPS[i];
+      html+='<div class="scene" id="s-p'+i+'"><p class="label">Parada '+i+' de 8 · '+s.port+' · '+s.real+'</p>'+
+        '<div class="pgrid"><div class="ask"><p class="k">Pergunta da parada</p><p class="q">'+s.q+'</p>'+
+        '<div class="r" data-r="1"><p class="k ok">Princípio</p><p class="pr">'+s.pr+'</p></div></div>'+
+        '<div class="card tool r" data-r="2"><p class="k">Vai para a mochila · item '+i+' de 8</p><h2>'+s.item+'</h2><p class="t">'+s.t+'</p><p class="src">'+s.src+'</p></div>'+
+        '<div class="cluw">'+cluSVG(s.hl)+'</div></div>'+
+        '<div class="case vj r" data-r="3"><span>Na VendaJá</span><b>'+s.vj+'</b></div></div>';
+    }
+    sc.insertAdjacentHTML('beforeend',html);
+    var ch='';for(i=1;i<=8;i++)ch+='<div class="chip"><i>'+i+'</i><b>'+STOPS[i].map+'</b><span>'+STOPS[i].port+'</span></div>';
+    document.getElementById('chips').innerHTML=ch;
+    var bg='';for(i=1;i<=8;i++)bg+='<div class="it'+([1,6,7].indexOf(i)>=0?' pick':'')+'"><em>Comece por aqui</em><p class="k">Parada '+i+' · '+STOPS[i].port+'</p><b>'+STOPS[i].item+'</b><span>'+STOPS[i].q+'</span></div>';
+    document.getElementById('bag').innerHTML=bg;
+  }
+  function buildMap(){
+    var d='M'+POS[0][0]+' '+POS[0][1];
+    for(var i=1;i<POS.length;i++){var a=POS[i-1],b=POS[i],mx=(a[0]+b[0])/2; d+=' C'+mx+' '+a[1]+' '+mx+' '+b[1]+' '+b[0]+' '+b[1]}
+    var s='<svg viewBox="0 0 1504 202" role="img" aria-label="Mapa do porto: oito paradas, de kubectl até OKD, e o destino no banco de análise da VendaJá">'+
+      '<defs><linearGradient id="msea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2f6e"/><stop offset="1" stop-color="#0e1a47"/></linearGradient></defs>'+
+      '<rect width="1504" height="202" fill="url(#msea)"/>';
+    [[120,30],[420,180],[700,24],[1010,186],[1300,30]].forEach(function(w){s+='<path class="wave" d="M'+w[0]+' '+w[1]+'q12 -8 24 0t24 0t24 0"/>'});
+    s+='<path class="road" d="'+d+'"/>';
+    s+='<g class="node" data-p="0"><text class="pl" x="'+POS[0][0]+'" y="'+(POS[0][1]+44)+'" text-anchor="middle">Partida</text></g>';
+    for(i=1;i<=8;i++){var p=POS[i];
+      s+='<g class="node" data-p="'+i+'"><circle cx="'+p[0]+'" cy="'+p[1]+'" r="19"/><text class="num" x="'+p[0]+'" y="'+(p[1]+7)+'" text-anchor="middle">'+i+'</text>'+
+        '<text class="pl" x="'+p[0]+'" y="'+(p[1]+44)+'" text-anchor="middle">'+STOPS[i].map+'</text><text class="ps" x="'+p[0]+'" y="'+(p[1]+63)+'" text-anchor="middle">'+STOPS[i].port.replace(/^(O|A) /,'').replace(/^bordo$/,'a bordo')+'</text></g>';}
+    var e=POS[9];
+    s+='<g class="node" data-p="9"><use href="#f-9" x="'+(e[0]-24)+'" y="'+(e[1]-28)+'" width="48" height="48"/><text class="pl" x="'+e[0]+'" y="'+(e[1]+44)+'" text-anchor="middle">Banco de análise</text><text class="ps" x="'+e[0]+'" y="'+(e[1]+63)+'" text-anchor="middle">destino</text></g>';
+    s+='<g id="hero"><g id="bob"><use href="#c-ship" x="-38" y="-66" width="76" height="46"/></g></g></svg>';
+    document.getElementById('map').innerHTML=s;
+  }
+
+  // ---------- Exercícios ----------
+  function renderQuiz(id){
+    var e=EX[id], a=S.ans[id]||{}, st=exState(id), h='';
+    var stp=STOPS[e.stop];
+    h+='<div class="qh"><div class="qt"><p class="label">Exercício da parada '+e.stop+' de 8 · '+stp.port+' · '+stp.real+'</p><p class="qq">'+esc(e.q)+'</p><p class="hint">'+e.hint+'</p></div><div class="tools">';
+    if(e.type==='ord'&&(a.seq||[]).length&&(a.seq||[]).length<e.items.length)h+='<button class="btn sec" data-act="undo" type="button">Desfazer o último passo</button>';
+    if(st!=='none'||(a.seq||[]).length||(a.sel&&Object.keys(a.sel).length))h+='<button class="btn sec" data-act="reset" type="button">Refazer este exercício</button>';
+    h+='</div></div>';
+    if(e.type==='mc'){
+      var done=a.first!==undefined, seen=a.seen;
+      h+='<div class="opts">';
+      e.opts.forEach(function(o,i){var c='opt'; if(done){ if(i===e.ok)c+=' ok'; else if(i===a.first)c+=' bad'} if(done&&i===seen)c+=' seen';
+        h+='<button class="'+c+'" type="button" data-act="mc" data-i="'+i+'"><i>'+'ABCD'[i]+'</i><span>'+esc(o.t)+'</span></button>'});
+      h+='</div><div class="fb">';
+      if(done){var so=e.opts[seen];
+        if(seen===e.ok)h+='<p class="okf"><b>'+(seen===a.first?'Certo.':'Esta é a certa.')+'</b> '+esc(so.fb)+'</p>';
+        else{h+='<p class="nof"><b>'+(seen===a.first?'Ainda não.':'Esta também não.')+'</b> '+esc(so.fb)+'</p>';
+          h+='<p class="okf"><b>A certa é a '+'ABCD'[e.ok]+'.</b> '+esc(e.opts[e.ok].fb)+'</p>'}
+      }
+      h+='</div>';
+    } else if(e.type==='cls'){
+      var sel=a.sel||{};
+      h+='<div class="clsg n'+e.items.length+'">';
+      e.items.forEach(function(it,i){var ch=sel[i], c='ci'; if(ch!==undefined)c+=(ch===it.b?' ok':' bad');
+        h+='<div class="'+c+'"><p class="it">'+esc(it.t)+'</p><div class="bb">';
+        e.bk.forEach(function(bn,j){var bc=''; if(ch!==undefined){ if(j===ch)bc='pk '+(ch===it.b?'ok':'bad'); else if(j===it.b)bc='right'}
+          h+='<button type="button" class="'+bc+'" data-act="cls" data-i="'+i+'" data-j="'+j+'"'+(ch!==undefined?' disabled':'')+'>'+esc(bn)+'</button>'});
+        h+='</div>';
+        if(ch!==undefined)h+='<p class="cf"><b>'+(ch===it.b?'Certo: ':'Ainda não: é '+esc(e.bk[it.b])+'. ')+'</b>'+esc(it.fb)+'</p>';
+        h+='</div>'});
+      h+='</div>';
+    } else if(e.type==='ord'){
+      var seq=a.seq||[], full=seq.length===e.items.length;
+      h+='<div class="ordg"><div class="col"><p class="ch">'+(full?'A ordem certa':'Passos embaralhados: clique na ordem')+'</p>';
+      if(full)e.items.forEach(function(t,k){h+='<div class="os ref"><i>'+(k+1)+'</i><span>'+esc(t)+'</span></div>'});
+      else e.shuf.forEach(function(k){var used=seq.indexOf(k)>=0;
+        h+='<button type="button" class="os'+(used?' used':'')+'" data-act="ord" data-k="'+k+'"'+(used?' disabled':'')+'><i>·</i><span>'+esc(e.items[k])+'</span></button>'});
+      h+='</div><div class="col"><p class="ch">Sua ordem</p>';
+      for(var n=0;n<e.items.length;n++){var k=seq[n];
+        if(k===undefined)h+='<div class="os slot"><i>'+(n+1)+'</i><span style="color:var(--dim)">'+(n===seq.length?'Próximo clique entra aqui':'')+'</span></div>';
+        else{var cls2=full?(k===n?' ok':' bad'):'';
+          h+='<div class="os slot fill'+cls2+'"><i>'+(n+1)+'</i><span>'+esc(e.items[k])+(full&&k!==n?' <b style="color:var(--no)">(é o passo '+(k+1)+')</b>':'')+'</span></div>'}}
+      h+='</div></div>';
+      if(full)h+='<p class="ofb">'+(st==='ok'?'<b style="color:var(--ok)">Certo.</b> '+esc(e.okfb):'<b style="color:var(--no)">Ainda não.</b> '+esc(e.nofb))+'</p>';
+    }
+    quiz.innerHTML=h;
+  }
+  quiz.addEventListener('click',function(ev){
+    var t=ev.target.closest('button'); if(!t)return; var b=B[cur]; if(!b.ex)return;
+    var id=b.ex, e=EX[id], a=S.ans[id]||(S.ans[id]={}), act=t.dataset.act, before=exState(id);
+    audioOn();
+    if(act==='mc'){var i=+t.dataset.i; if(a.first===undefined)a.first=i; a.seen=i}
+    else if(act==='cls'){a.sel=a.sel||{}; var ii=+t.dataset.i; if(a.sel[ii]===undefined)a.sel[ii]=+t.dataset.j}
+    else if(act==='ord'){a.seq=a.seq||[]; var k=+t.dataset.k; if(a.seq.indexOf(k)<0&&a.seq.length<e.items.length)a.seq.push(k)}
+    else if(act==='undo'){if(a.seq)a.seq.pop()}
+    else if(act==='reset'){S.ans[id]={}}
+    save(); renderQuiz(id); updateHud();
+    var after=exState(id);
+    if(act==='cls'){var it=e.items[+t.dataset.i]; answerSfx(a.sel[+t.dataset.i]===it.b)}
+    else if(act==='mc'&&before==='none'){answerSfx(after==='ok')}
+    else if(act==='mc'){clickSfx()}
+    else if(act==='ord'){ if(after!=='none'&&before==='none')answerSfx(after==='ok'); else clickSfx()}
+    else clickSfx();
+  });
+
+  function renderEnd(){
+    var sc=score(), h='<p class="label">Seu placar neste navegador</p><p class="big">'+sc+' de 8 <small>exercícios certos na primeira tentativa</small></p><div class="exlist">';
+    EXORDER.forEach(function(id){var e=EX[id], st=exState(id), bi=beatOf(id);
+      h+='<div><span class="mk '+(st==='ok'?'ok':st==='no'?'no':'')+'">'+(st==='ok'?'✓':st==='no'?'✗':'?')+'</span><span>Parada '+e.stop+' · '+STOPS[e.stop].map+'</span><button class="mini" type="button" data-go="'+bi+'">'+(st==='ok'?'Rever':st==='no'?'Refazer':'Fazer')+'</button></div>'});
+    h+='</div>';
+    document.getElementById('score').innerHTML=h;
+  }
+  function beatOf(id){for(var i=0;i<B.length;i++)if(B[i].ex===id)return i; return 0}
+  document.getElementById('score').addEventListener('click',function(ev){var t=ev.target.closest('[data-go]'); if(t){audioOn(); go(+t.dataset.go)}});
+
+  // ---------- Renderização de cada fala ----------
+  function updateHud(){
+    document.getElementById('h-sc').textContent=score();
+  }
+  function render(){
+    var st=0, scene='intro', rev=0, bag=0, sail=0;
+    for(var i=0;i<=cur;i++){var x=B[i];
+      if(x.st!==undefined)st=x.st;
+      if(x.scene){scene=x.scene;rev=0}
+      if(x.rev!==undefined)rev=x.rev;
+      if(x.bag!==undefined)bag=x.bag;
+      if(x.sail)sail=x.sail;
+    }
+    var b=B[cur];
+    document.getElementById('hero').style.transform='translate('+POS[st][0]+'px,'+POS[st][1]+'px)';
+    q('#map .node').forEach(function(n){var p=+n.dataset.p; n.classList.toggle('cur',p===st); n.classList.toggle('done',p<st&&p>0)});
+    q('.scene').forEach(function(s){s.classList.toggle('on',s.id==='s-'+scene)});
+    q('#s-'+scene+' .r').forEach(function(e){e.classList.toggle('on',+e.dataset.r<=rev)});
+    document.getElementById('bag').classList.toggle('picked',!!b.pick);
+    document.getElementById('arrival').classList.toggle('on',b.ov==='arrive');
+    ['defn','why','goal','sail','quiz'].forEach(function(id){document.getElementById(id).classList.toggle('on',b.ov===id)});
+    q('#defn .step,#why .step').forEach(function(e){var ov=e.closest('.ov').id; e.classList.toggle('on',b.ov===ov&&+e.dataset.d<=b.d)});
+    if(b.ov==='sail'){var sp=b.sail<=8?STOPS[b.sail]:DEST;
+      document.getElementById('saillab').textContent=b.sail<=8?'Parada '+b.sail+' de 8':'Destino final';
+      document.getElementById('sailname').textContent=sp.port; document.getElementById('sailreal').textContent=sp.real;
+      document.getElementById('sailpr').textContent=sp.pr; document.getElementById('sailfig').setAttribute('href','#f-'+b.sail);
+      q('#sail .pk')[0].textContent=b.sail<=8?'Princípio desta parada':'Chegada';
+      var pr=document.getElementById('sailpr'); pr.style.animation='none'; void pr.offsetWidth; pr.style.animation='';
+      var bs2=q('#sail .bigs')[0]; bs2.style.animation='none'; void bs2.offsetWidth; bs2.style.animation=''}
+    if(b.ov==='quiz')renderQuiz(b.ex);
+    if(b.end)renderEnd();
+    // HUD
+    var hs=document.getElementById('hstop'), ps=sail||st;
+    hs.innerHTML='Parada atual: <b>'+(ps===0?'partida':ps<=8?ps+' de 8 · '+STOPS[ps].map:'destino')+'</b>';
+    document.getElementById('h-bag').textContent=bag;
+    var bst=document.getElementById('bagstat');
+    if(bag>lastBag){bst.classList.remove('bump'); void bst.offsetWidth; bst.classList.add('bump')}
+    lastBag=bag; updateHud();
+    // diálogo
+    dlg.className=b.who;
+    document.getElementById('faceuse').setAttribute('href','#c-'+b.who);
+    var f=document.getElementById('face'); f.classList.remove('pop'); void f.getBoundingClientRect(); f.classList.add('pop');
+    if(b.who==='pan'||b.who==='prz'){void dlg.offsetWidth; dlg.classList.add('shake')}
+    document.getElementById('who').textContent=NAMES[b.who];
+    document.getElementById('say').textContent=b.text;
+    document.getElementById('cnt').textContent='Fala '+(cur+1)+' de '+B.length;
+    document.getElementById('bnext').disabled=cur===B.length-1; document.getElementById('bprev').disabled=cur===0;
+    sfx(b,scene);
+    S.cur=cur; save();
+    if(location.hash!=='#'+cur)history.replaceState(null,'',location.pathname+location.search+'#'+cur);
+  }
+
+  // ---------- Som sintetizado (Web Audio), desligado até o primeiro toque ----------
+  var AC=null, master=null, muted=false;
+  function noiseBuf(sec){var n=Math.floor(AC.sampleRate*sec), b=AC.createBuffer(1,n,AC.sampleRate), d=b.getChannelData(0), last=0;
+    for(var i=0;i<n;i++){var w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=last*3.5} return b}
+  function audioOn(){
+    if(AC){ if(AC.state==='suspended')AC.resume().then(showSnd); return }
+    var C=window.AudioContext||window.webkitAudioContext; if(!C)return;
+    AC=new C(); master=AC.createGain(); master.gain.value=muted?0:1; master.connect(AC.destination);
+    AC.onstatechange=showSnd; showSnd();
+  }
+  function showSnd(){var e=document.getElementById('snd'); var run=AC&&AC.state==='running';
+    e.textContent=!run?'♪ Som desligado (toque ou M)':(muted?'♪ Som mudo (M liga)':'♪ Som ligado (M desliga)'); e.classList.toggle('on',!!run&&!muted)}
+  function toggleMute(){ if(!AC){audioOn();return} muted=!muted; master.gain.setTargetAtTime(muted?0:1,AC.currentTime,0.05); showSnd() }
+  function ready(){return AC&&AC.state==='running'}
+  function tone(t,f,d,v,type){var o=AC.createOscillator(), g=AC.createGain(); o.type=type||'triangle'; o.frequency.value=f;
+      g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(v,t+0.012); g.gain.exponentialRampToValueAtTime(0.0001,t+d); o.connect(g); g.connect(master); o.start(t); o.stop(t+d+0.02)}
+  function bell(t,f){ [1,2.76,5.4].forEach(function(m,i){var o=AC.createOscillator(), g=AC.createGain(); o.type='sine'; o.frequency.value=f*m;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.11/(i+1),t+0.01); g.gain.exponentialRampToValueAtTime(0.0005,t+2.2/(i+1));
+      o.connect(g); g.connect(master); o.start(t); o.stop(t+2.4)}) }
+  function wave(t,dur,vol){ var s2=AC.createBufferSource(); s2.buffer=noiseBuf(dur); var bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=0.7;
+      bp.frequency.setValueAtTime(300,t); bp.frequency.exponentialRampToValueAtTime(1800,t+dur*0.45); bp.frequency.exponentialRampToValueAtTime(400,t+dur);
+      var g=AC.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+dur*0.4); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+      s2.connect(bp); bp.connect(g); g.connect(master); s2.start(t); s2.stop(t+dur) }
+  function thunk(t){ var o=AC.createOscillator(), g=AC.createGain(); o.type='sine'; o.frequency.setValueAtTime(190,t); o.frequency.exponentialRampToValueAtTime(70,t+0.16);
+      g.gain.setValueAtTime(0.22,t); g.gain.exponentialRampToValueAtTime(0.0005,t+0.22); o.connect(g); g.connect(master); o.start(t); o.stop(t+0.25) }
+  function laugh(t){
+    var bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=820; bp.Q.value=1.6;
+    var out=AC.createGain(); out.gain.value=0.8; bp.connect(out); out.connect(master);
+    for(var i=0;i<5;i++){var s0=t+i*0.17, f0=205-i*13, o=AC.createOscillator(), g=AC.createGain();
+      o.type='sawtooth'; o.frequency.setValueAtTime(f0*1.12,s0); o.frequency.exponentialRampToValueAtTime(f0*0.86,s0+0.13);
+      g.gain.setValueAtTime(0.0001,s0); g.gain.exponentialRampToValueAtTime(0.45-i*0.05,s0+0.025); g.gain.exponentialRampToValueAtTime(0.0001,s0+0.14);
+      o.connect(g); g.connect(bp); o.start(s0); o.stop(s0+0.16)}
+  }
+  function grumble(t){
+    var o=AC.createOscillator(), g=AC.createGain(), lp=AC.createBiquadFilter();
+    o.type='sawtooth'; lp.type='lowpass'; lp.frequency.value=700; lp.Q.value=3;
+    o.frequency.setValueAtTime(120,t); o.frequency.linearRampToValueAtTime(165,t+0.25); o.frequency.linearRampToValueAtTime(95,t+0.6);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.28,t+0.06); g.gain.setValueAtTime(0.28,t+0.45); g.gain.exponentialRampToValueAtTime(0.0001,t+0.65);
+    o.connect(lp); lp.connect(g); g.connect(master); o.start(t); o.stop(t+0.7); thunk(t+0.1); thunk(t+0.3);
+  }
+  function attn(t,v){tone(t,392,0.18,v||0.14); tone(t+0.13,587,0.26,v||0.14)}
+  function pop(t){tone(t,740,0.09,0.11); tone(t+0.055,1110,0.11,0.09)}
+  function chime(t){[523,659,784,1047].forEach(function(f,i){tone(t+i*0.11,f,0.42,0.12,'sine')})}
+  function ding(t){tone(t,1568,0.55,0.12,'sine'); tone(t,2093,0.4,0.05,'sine'); tone(t+0.16,1976,0.5,0.09,'sine')}
+  function buzz(t){tone(t,196,0.22,0.12,'square'); tone(t+0.2,147,0.3,0.12,'square')}
+  function answerSfx(ok){if(!ready())return; var t=AC.currentTime+0.02; ok?chime(t):buzz(t)}
+  function clickSfx(){if(!ready())return; pop(AC.currentTime+0.02)}
+  function sfx(b,scene){
+    if(!ready()){prevB=b;return}
+    var t=AC.currentTime+0.02, p=prevB||{};
+    if(b.who==='pan')laugh(t+0.1);
+    if(b.who==='prz')grumble(t+0.05);
+    if(b.ov==='sail'&&b.sail!==p.sail){ wave(t,3,0.5); bell(t+0.9,660); bell(t+1.4,660) }
+    else if(b.ov==='arrive'){ wave(t,3.2,0.4); bell(t+1.1,523) }
+    else if(b.ov==='quiz'&&p.ov!=='quiz'){ attn(t) }
+    else if(b.ov&&b.ov!==p.ov){ attn(t) }
+    else if(b.ov&&b.d!==p.d){ pop(t) }
+    else if(b.pick&&!p.pick){ chime(t) }
+    else if(b.end){ bell(t,784); bell(t+0.35,988) }
+    else if(b.bag!==undefined&&b.bag!==p.bag){ thunk(t); tone(t+0.05,660,0.12,0.06) }
+    else if(b.rev===3&&/^Na VendaJá/.test(b.text)){ ding(t) }
+    else if(b.rev!==undefined&&b.who==='gui'){ pop(t) }
+    prevB=b;
+  }
+
+  // ---------- Navegação ----------
+  function go(n){if(n<0||n>=B.length)return; cur=n; render()}
+  function next(){ if(B[cur].ov==='arrive'&&ready()){var t=AC.currentTime+0.05; wave(t,3.5,0.45); bell(t+1.4,523)} go(cur+1) }
+  function prev(){ go(cur-1) }
+  function restart(keep){ if(!keep){S={cur:0,ans:{}}; save()} prevB=null; go(0) }
+
+  addEventListener('keydown',function(e){
+    var k=e.key.toLowerCase();
+    if(k==='m'){toggleMute();return}
+    audioOn();
+    if(B[cur].ov==='quiz'&&EX[B[cur].ex].type==='mc'&&/^[1-4]$/.test(k)){var btn=quiz.querySelector('[data-act="mc"][data-i="'+(+k-1)+'"]'); if(btn)btn.click(); return}
+    if(['arrowright','pagedown'].indexOf(k)>=0||((k===' '||k==='enter')&&!(e.target&&e.target.tagName==='BUTTON'))){e.preventDefault();next()}
+    else if(['arrowleft','pageup'].indexOf(k)>=0){e.preventDefault();prev()}
+    else if(k==='home'){e.preventDefault();go(0)}
+    else if(k==='end'){e.preventDefault();go(B.length-1)}
+  });
+  addEventListener('pointerdown',function(){audioOn()},{capture:true});
+  document.getElementById('snd').addEventListener('click',function(e){e.stopPropagation(); if(!AC)audioOn(); else toggleMute()});
+  document.getElementById('bnext').addEventListener('click',function(){next()});
+  document.getElementById('bprev').addEventListener('click',function(){prev()});
+  document.getElementById('cta').addEventListener('click',function(){audioOn(); next()});
+  document.getElementById('brestart').addEventListener('click',function(){restart(true)});
+  document.getElementById('bwipe').addEventListener('click',function(){if(confirm('Apagar as respostas e o progresso salvos deste jogo neste navegador?'))restart(false)});
+  addEventListener('hashchange',function(){var h=parseInt(location.hash.replace('#',''),10); if(h>=0&&h<B.length&&h!==cur)go(h)});
+
+  buildScenes(); buildMap();
+  var h=parseInt(location.hash.replace('#',''),10);
+  if(h>=0&&h<B.length)cur=h; else if(S.cur>0&&S.cur<B.length)cur=S.cur;
+  lastBag=0; render();
+})();
+</script>
+</body>
+</html>

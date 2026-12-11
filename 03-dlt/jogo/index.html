@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trem dos pedidos: autoestudo do dlt (data load tool), ponto 03</title>
+<style>
+:root{
+  --bg:#141a2e; --surface:#1f2742; --line:#3a4670; --fg:#f6f7fb; --dim:#c7cee8; --ink:#0b0f1c; --ink2:#1a2238;
+  --accent:#ffcf5a; --accent-soft:#3a3320; --ok:#5fe0a0; --ok-soft:#173a2c; --no:#ff9d93; --no-soft:#44222a; --blue:#8fb4ff;
+  --f-body:"Atkinson Hyperlegible","Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI","DejaVu Sans",sans-serif;
+  --f-mono:"Atkinson Hyperlegible Mono","JetBrains Mono",ui-monospace,"DejaVu Sans Mono",Menlo,monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#070a14;color:var(--fg);font-family:var(--f-body)}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:var(--bg);transform-origin:0 0;overflow:hidden}
+code,.mono{font-family:var(--f-mono);font-size:.92em;background:rgba(255,255,255,.08);border-radius:5px;padding:0 5px;color:#ffe6a3;white-space:nowrap}
+.label{font-family:var(--f-mono);font-size:16px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+
+/* HUD */
+#hud{position:absolute;left:40px;right:40px;top:16px;height:50px;display:flex;align-items:center;gap:14px}
+#hud .mission{font-family:var(--f-mono);font-size:16px;font-weight:700;letter-spacing:.06em;color:var(--dim);white-space:nowrap}
+#hud .mission b{color:var(--accent)}
+#hud .where{flex:1;min-width:0;font-size:19px;font-weight:700;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:10px;border-left:3px solid var(--line)}
+#hud .where span{color:var(--dim);font-weight:400}
+.stat{font-size:17px;font-weight:700;border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);background:var(--accent);color:var(--ink2);padding:6px 14px;white-space:nowrap}
+.stat b{font-size:21px}
+.stat.score{background:var(--ok)}
+.stat.bump{animation:bump .4s ease}
+@keyframes bump{50%{transform:scale(1.12)}}
+
+/* Mapa */
+#map{position:absolute;left:40px;right:40px;top:76px;height:172px;border:4px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);overflow:hidden;background:#2f78b8}
+#map svg{width:100%;height:100%;display:block}
+#map .pl{font-family:var(--f-body);font-size:18px;font-weight:700;fill:#fff;paint-order:stroke;stroke:var(--ink2);stroke-width:5px;stroke-linejoin:round}
+#map .pc{font-family:var(--f-mono);font-size:14px;font-weight:700;fill:#ffe6a3;paint-order:stroke;stroke:var(--ink2);stroke-width:4px;stroke-linejoin:round}
+#map .node circle{fill:#fff;stroke:var(--ink2);stroke-width:3.5}
+#map .node .num{font-family:var(--f-body);font-size:19px;font-weight:800;fill:var(--ink2)}
+#map .node.cur circle{fill:var(--accent)}
+#map .node.cur .pl{fill:var(--accent)}
+#map .node.done circle{fill:var(--ok)}
+#hero{transition:transform 1.3s cubic-bezier(.45,0,.25,1)}
+#hero .puff{animation:puff 1.6s ease-out infinite}
+#hero .puff.b{animation-delay:-.8s}
+@keyframes puff{from{transform:translate(0,0) scale(.6);opacity:.95}to{transform:translate(-26px,-30px) scale(1.5);opacity:0}}
+#map .cl{animation:mcl 60s linear infinite}
+#map .cl.two{animation-duration:80s;animation-delay:-40s}
+@keyframes mcl{from{transform:translateX(-140px)}to{transform:translateX(1600px)}}
+
+/* Cena */
+#scene{position:absolute;left:40px;right:40px;top:262px;height:416px;background:var(--surface);border:4px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:22px 28px;overflow:hidden}
+.scene{display:none;height:100%;flex-direction:column;gap:12px}
+.scene.on{display:flex}
+.r{opacity:0;transform:translateY(8px);transition:opacity .35s ease,transform .35s ease}
+.r.on{opacity:1;transform:none}
+.title{font-weight:800;font-size:44px;line-height:1.08;letter-spacing:-.01em}
+.note{font-size:21px;color:var(--dim);line-height:1.35}
+
+.cards{display:grid;gap:14px;flex:1;min-height:0}
+.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.card code,.bag code,.def code{white-space:normal;overflow-wrap:anywhere}
+.card{background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:14px 18px;display:flex;flex-direction:column;gap:7px;min-height:0}
+.card .k{font-family:var(--f-mono);font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--blue)}
+.card h2{font-size:24px;font-weight:800;line-height:1.15}
+.card p{font-size:19px;color:var(--dim);line-height:1.32}
+.card p b{color:var(--fg)}
+.card.tool{border-color:var(--ok)} .card.tool .k{color:var(--ok)}
+.card.case{border-color:var(--accent);background:#2a2716} .card.case .k{color:var(--accent)} .card.case p{color:var(--fg)}
+.card .r{transition-delay:0s}
+
+.phase{display:grid;grid-template-columns:300px minmax(0,1fr);gap:22px;height:100%}
+.ask{display:flex;flex-direction:column;justify-content:center;gap:10px;border-right:3px solid var(--line);padding-right:20px}
+.ask .q{font-size:32px;font-weight:800;line-height:1.14}
+.ask .pr{font-size:24px;font-weight:700;color:var(--accent);line-height:1.2}
+
+/* mini tabelas */
+.mt{border-collapse:collapse;font-family:var(--f-mono);font-size:14px;color:var(--fg);width:100%}
+.mt caption{text-align:left;font-weight:700;color:var(--ok);font-size:14px;padding:2px 0}
+.mt td,.mt th{border:2px solid var(--line);padding:2px 6px;text-align:left;white-space:nowrap}
+.mt th{color:var(--dim);font-weight:700}
+.mt .hl{background:var(--ok-soft);color:var(--ok)}
+.mt .up{background:#3a3320;color:var(--accent)}
+.json{font-family:var(--f-mono);font-size:13px;line-height:1.35;color:#ffe6a3;background:rgba(255,255,255,.06);border-radius:8px;padding:6px 8px;white-space:pre}
+
+/* bilhete */
+.invite{display:grid;grid-template-columns:1fr 470px;gap:34px;align-items:center;height:100%}
+.invite .left{display:flex;flex-direction:column;gap:12px}
+.cast{display:flex;align-items:center;gap:14px;font-size:21px;line-height:1.25}
+.cast svg{width:62px;height:62px;flex:none;border-radius:50%;border:3px solid var(--ink);background:#7fd3ee}
+.cast.g svg{background:#ffc2bc} .cast.p svg{background:#ffe9a8}
+.cast b{color:var(--accent)}
+.ticket{background:var(--bg);border:3px dashed var(--accent);border-radius:16px;padding:18px 24px;transform:rotate(1.5deg)}
+.ticket .th{font-family:var(--f-mono);font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);border-bottom:2px dashed var(--line);padding-bottom:8px;margin-bottom:10px}
+.ticket dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;align-items:baseline}
+.ticket dt{font-family:var(--f-mono);font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.ticket dd{font-size:20px;font-weight:700;line-height:1.2}
+
+/* definições */
+.defs{display:flex;flex-direction:column;gap:9px}
+.def{font-size:21px;line-height:1.3;color:var(--dim);border-left:5px solid var(--accent);padding-left:14px}
+.def b{color:var(--fg);font-size:22px}
+
+/* rota */
+.flow{display:flex;align-items:stretch;gap:10px}
+.flow .bx{flex:1;background:var(--bg);border:3px solid var(--line);border-radius:12px;padding:10px 12px;font-size:20px;font-weight:800;line-height:1.2}
+.flow .bx span{display:block;font-family:var(--f-mono);font-size:14px;font-weight:700;color:var(--accent);margin-top:4px}
+.flow .bx.end{border-color:var(--ok)}
+.flow .ar{align-self:center;font-size:28px;color:var(--accent);font-weight:800}
+.flow .lead{flex:0 0 190px;font-size:18px;color:var(--dim);align-self:center;line-height:1.25}
+.chips{display:flex;gap:10px;flex-wrap:wrap}
+.chip{font-size:19px;font-weight:700;border:3px solid var(--line);border-radius:999px;padding:6px 16px;background:var(--bg)}
+
+/* mochila final */
+.bag{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;flex:1;min-height:0}
+.bag .col{background:var(--bg);border:3px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;transition:all .35s ease}
+.bag .ph{font-family:var(--f-mono);font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);line-height:1.3}
+.bag .nm{font-size:19px;font-weight:800;line-height:1.2}
+.bag .nm code{white-space:normal;font-size:14px}
+.bag .ln{font-size:16px;color:var(--dim);line-height:1.3}
+.bag.picked .col.pick{border-color:var(--ok);background:var(--ok-soft);transform:translateY(-6px)}
+.bag.picked .col:not(.pick){opacity:.42}
+.bag .col .star{display:none;font-family:var(--f-mono);font-size:13px;font-weight:700;color:var(--ink2);background:var(--ok);border-radius:6px;padding:2px 6px;align-self:flex-start}
+.bag.picked .col.pick .star{display:block}
+#endbtns{display:none;gap:12px;align-items:center;flex-wrap:wrap}
+#endbtns.show{display:flex}
+.btn{font:inherit;font-size:18px;font-weight:700;color:var(--ink2);background:var(--accent);border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);padding:8px 16px;cursor:pointer;text-decoration:none}
+.btn.alt{background:#dfe5f4}
+.btn:focus-visible,.opt:focus-visible,.bin:focus-visible,.piece:focus-visible,#nav button:focus-visible{outline:4px solid #fff;outline-offset:2px}
+.scorechips{display:flex;gap:6px;flex-wrap:wrap}
+.sc{font:inherit;font-size:15px;font-weight:700;border:2px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--bg);color:var(--dim);cursor:pointer}
+.sc.ok{border-color:var(--ok);color:var(--ok)} .sc.no{border-color:var(--no);color:var(--no)}
+
+/* Exercício */
+#ex{display:none;position:absolute;left:40px;right:40px;top:76px;height:602px;background:var(--surface);border:4px solid var(--accent);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:22px 30px;flex-direction:column;gap:12px}
+#stage.exmode #ex{display:flex}
+#stage.exmode #map,#stage.exmode #scene{display:none}
+#ex .exh{display:flex;align-items:baseline;gap:16px}
+#ex .exq{font-size:31px;font-weight:800;line-height:1.18}
+#ex .exhint{font-size:17px;color:var(--dim)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.opt{font:inherit;text-align:left;font-size:22px;font-weight:700;color:var(--fg);background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:14px 18px;cursor:pointer;display:flex;gap:14px;align-items:center;line-height:1.25;min-height:84px}
+.opt i{flex:none;font-style:normal;font-family:var(--f-mono);font-size:17px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--ink2)}
+.opt:hover{border-color:var(--accent)}
+.opt.ok{border-color:var(--ok);background:var(--ok-soft)}
+.opt.no{border-color:var(--no);background:var(--no-soft)}
+.opt.right{border-color:var(--ok);border-style:dashed}
+.fb{border-radius:14px;padding:14px 20px;font-size:21px;line-height:1.35;border:3px solid var(--line);background:var(--bg)}
+.fb b.t{display:block;font-size:22px;margin-bottom:2px}
+.fb.ok{border-color:var(--ok);background:var(--ok-soft)} .fb.ok b.t{color:var(--ok)}
+.fb.no{border-color:var(--no);background:var(--no-soft)} .fb.no b.t{color:var(--no)}
+.cls{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+.row{display:grid;grid-template-columns:1fr auto;gap:8px 18px;align-items:center;background:var(--bg);border:3px solid var(--line);border-radius:12px;padding:10px 16px}
+.row.ok{border-color:var(--ok)} .row.no{border-color:var(--no)}
+.row .it{font-size:21px;font-weight:700;line-height:1.25}
+.row .bins{display:flex;gap:8px}
+.bin{font:inherit;font-size:16px;font-weight:700;color:var(--fg);background:var(--surface);border:3px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;white-space:nowrap}
+.bin:hover{border-color:var(--accent)}
+.bin.sel{background:var(--accent);color:var(--ink2);border-color:var(--ink)}
+.row .why{grid-column:1/-1;font-size:18px;line-height:1.3}
+.row.ok .why{color:var(--ok)} .row.no .why{color:var(--no)}
+.ord{display:grid;grid-template-columns:1fr 1fr;gap:22px;flex:1;min-height:0}
+.ord h3{font-family:var(--f-mono);font-size:15px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
+.pool,.slots{display:flex;flex-direction:column;gap:8px}
+.piece{font:inherit;text-align:left;font-size:19px;font-weight:700;color:var(--fg);background:var(--bg);border:3px solid var(--line);border-radius:12px;padding:9px 14px;cursor:pointer;line-height:1.25}
+.piece:hover{border-color:var(--accent)}
+.slot{display:flex;gap:10px;align-items:center;font-size:19px;font-weight:700;background:var(--bg);border:3px dashed var(--line);border-radius:12px;padding:9px 14px;min-height:50px;line-height:1.25}
+.slot i{flex:none;font-style:normal;font-family:var(--f-mono);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--line);color:var(--fg);font-size:15px}
+.slot.ok{border:3px solid var(--ok)} .slot.ok i{background:var(--ok);color:var(--ink2)}
+.slot.no{border:3px solid var(--no)} .slot.no i{background:var(--no);color:var(--ink2)}
+.ordbtns{display:flex;gap:10px;margin-top:4px}
+
+/* Diálogo */
+#dlg{position:absolute;left:40px;right:40px;top:690px;height:142px;background:#26315a;border:4px solid var(--ink);border-radius:20px;box-shadow:0 6px 0 var(--ink);display:flex;align-items:center;gap:22px;padding:0 26px 0 16px}
+#dlg.grem{background:#4a2530} #dlg.prz{background:#4a3a1c}
+#face{width:112px;height:112px;flex:none;border-radius:50%;border:4px solid var(--ink);background:#7fd3ee}
+#dlg.grem #face{background:#ffc2bc} #dlg.prz #face{background:#ffe9a8}
+#face.pop{animation:fpop .3s ease}
+@keyframes fpop{from{transform:scale(.8)}to{transform:scale(1)}}
+#dlg.shake{animation:shake .45s ease}
+@keyframes shake{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(4px)}}
+#txt{flex:1;min-width:0}
+#who{font-family:var(--f-mono);font-size:16px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--blue);margin-bottom:4px}
+#dlg.grem #who{color:var(--no)} #dlg.prz #who{color:var(--accent)}
+#say{font-size:30px;font-weight:700;line-height:1.2;text-wrap:balance}
+#src{font-size:15px;color:var(--dim);margin-top:6px}
+#src:empty{display:none}
+
+/* Navegação */
+#nav{position:absolute;left:40px;right:40px;top:846px;height:44px;display:flex;align-items:center;gap:14px}
+#nav .sp{flex:1}
+#nav button{font:inherit;font-size:18px;font-weight:700;border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);padding:6px 16px;cursor:pointer;background:#dfe5f4;color:var(--ink2)}
+#nav button.main{background:var(--accent)}
+#nav button:disabled{opacity:.4;cursor:default}
+#snd{background:var(--surface) !important;color:var(--dim) !important;border-color:var(--line) !important;box-shadow:none !important;font-size:16px !important}
+#snd.on{color:var(--ok) !important;border-color:var(--ok) !important}
+#prog{font-family:var(--f-mono);font-size:16px;color:var(--dim)}
+#keys{font-size:15px;color:var(--dim)}
+
+/* Abertura */
+#arrival{position:absolute;inset:0;z-index:30;overflow:hidden;background:linear-gradient(#58c4f0 0%,#9adcf5 50%,#ffe3b0 100%);display:none}
+#arrival.on{display:block}
+#arrival svg.bg{position:absolute;inset:0;width:1600px;height:900px}
+#arrival .train{position:absolute;left:0;top:452px;width:640px;transform:translateX(-700px)}
+#arrival.on .train{animation:arrive 5.5s cubic-bezier(.15,.6,.25,1) forwards}
+@keyframes arrive{to{transform:translateX(880px)}}
+#arrival .train svg{width:100%;display:block}
+#arrival .cap{position:absolute;left:80px;top:80px;width:780px}
+#arrival .cap .label{color:var(--ink2);font-size:18px}
+#arrival .cap h1{font-size:82px;line-height:1;font-weight:800;color:#fff;margin-top:10px;text-shadow:4px 0 var(--ink2),-4px 0 var(--ink2),0 4px var(--ink2),0 -4px var(--ink2),3px 3px var(--ink2),-3px 3px var(--ink2),3px -3px var(--ink2),-3px -3px var(--ink2),0 9px 0 var(--ink2)}
+#arrival .cap p.sub{font-size:27px;font-weight:700;color:var(--ink2);margin-top:22px;line-height:1.3;max-width:720px}
+#arrival .cta{position:absolute;left:80px;top:470px;font:inherit;background:var(--accent);color:var(--ink2);border:5px solid var(--ink2);border-radius:18px;box-shadow:0 7px 0 var(--ink2);padding:14px 30px;font-size:32px;font-weight:800;cursor:pointer}
+#arrival .hint{position:absolute;left:84px;top:568px;font-size:19px;font-weight:700;color:var(--ink2);max-width:640px;line-height:1.35}
+#arrival .resume{position:absolute;left:80px;top:640px;font:inherit;background:#fff;color:var(--ink2);border:4px solid var(--ink2);border-radius:14px;box-shadow:0 5px 0 var(--ink2);padding:8px 18px;font-size:20px;font-weight:700;cursor:pointer;display:none}
+#arrival .resume.show{display:block}
+
+/* Chegada a uma estação */
+#sail{position:absolute;left:0;right:0;top:0;height:682px;z-index:15;overflow:hidden;background:linear-gradient(#4aa8dc 0%,#9adcf5 60%,#ffe3b0 100%);display:none}
+#sail.on{display:block}
+#sail svg.bg{position:absolute;left:0;top:0;width:1600px;height:682px}
+#sail .sign{position:absolute;left:70px;top:70px;width:900px;background:#f7f1e1;border:6px solid var(--ink2);border-radius:20px;box-shadow:0 9px 0 var(--ink2);padding:26px 34px;color:var(--ink2)}
+#sail .sign .label{color:#a4501e;font-size:19px}
+#sail .sign h2{font-size:70px;line-height:1.02;font-weight:800;margin-top:6px}
+#sail .sign .cc{display:inline-block;margin-top:12px;font-family:var(--f-mono);font-size:24px;font-weight:700;background:var(--ink2);color:var(--accent);border-radius:10px;padding:4px 14px}
+#sail .sign .pq{font-size:30px;font-weight:800;margin-top:16px;line-height:1.2}
+#sail .sign .pp{font-size:24px;margin-top:8px;line-height:1.25;color:#33405f}
+#sail .sign .pp b{color:#a4501e}
+#sail .train{position:absolute;left:0;top:426px;width:470px;transform:translateX(-520px)}
+#sail.on .train{animation:sailin 2.6s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes sailin{to{transform:translateX(1060px)}}
+#sail .train svg{width:100%;display:block}
+#sail .num{position:absolute;right:120px;top:84px;width:200px;height:200px;border-radius:50%;background:var(--accent);border:7px solid var(--ink2);box-shadow:0 9px 0 var(--ink2);display:grid;place-items:center;font-size:110px;font-weight:800;color:var(--ink2)}
+
+/* Celular em pé */
+#rotate{display:none;position:fixed;inset:0;z-index:100;background:#0b0f1c;color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:30px;font-size:22px;font-weight:700;line-height:1.35}
+#rotate svg{width:120px;height:120px;animation:rot 2s ease-in-out infinite}
+@keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (max-width:900px){#rotate{display:flex}}
+
+@media (prefers-reduced-motion:reduce){
+  #hero,.r{transition:none}
+  #face.pop,.stat.bump,#dlg.shake,#hero .puff,#map .cl,#rotate svg{animation:none}
+  #arrival.on .train{animation:none;transform:translateX(880px)}
+  #sail.on .train{animation:none;transform:translateX(1060px)}
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="c-lia" viewBox="0 0 100 100">
+<path d="M12 104c0-24 16-37 38-37s38 13 38 37z" fill="#3d6fb8" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M36 74v30M64 74v30" stroke="#27335f" stroke-width="5"/><circle cx="36" cy="84" r="2.6" fill="#ffcf5a" stroke="#1a2238" stroke-width="1.2"/><circle cx="64" cy="84" r="2.6" fill="#ffcf5a" stroke="#1a2238" stroke-width="1.2"/>
+<path d="M38 66l12 13l12-13l-3-5H41z" fill="#d9463e" stroke="#1a2238" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M25 52c-5-22 8-35 25-35s30 13 25 35c0 7-3 14-7 16H32c-4-2-7-9-7-16z" fill="#4a2c1a" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<ellipse cx="50" cy="49" rx="18" ry="20" fill="#c98b62" stroke="#1a2238" stroke-width="2.6"/>
+<path d="M27 36c2-15 12-22 23-22s21 7 23 22z" fill="#3d6fb8" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M38 35c0-8 2-14 6-18M50 35V15M62 35c0-8-2-14-6-18" stroke="#f6f8fd" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path d="M22 36h56c0 5-4 7-9 7H31c-5 0-9-2-9-7z" fill="#27335f" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<ellipse cx="43" cy="51" rx="3" ry="4" fill="#1a2238"><animate attributeName="ry" values="4;4;0.5;4;4" keyTimes="0;.45;.48;.51;1" dur="5s" repeatCount="indefinite"/></ellipse>
+<ellipse cx="57" cy="51" rx="3" ry="4" fill="#1a2238"><animate attributeName="ry" values="4;4;0.5;4;4" keyTimes="0;.45;.48;.51;1" dur="5s" repeatCount="indefinite"/></ellipse>
+<path d="M43 59q7 6 14 0" fill="none" stroke="#1a2238" stroke-width="2.4" stroke-linecap="round"/>
+</symbol>
+<symbol id="c-grem" viewBox="0 0 100 100">
+<path d="M22 104c0-18 12-27 28-27s28 9 28 27z" fill="#5a3d8a" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M26 46L3 25l28 7zM74 46l23-21l-28 7z" fill="#6cc04a" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<ellipse cx="50" cy="52" rx="29" ry="27" fill="#7fd35a" stroke="#1a2238" stroke-width="2.6"/>
+<ellipse cx="38" cy="47" rx="8.5" ry="9.5" fill="#ffe27a" stroke="#1a2238" stroke-width="2.4"/><ellipse cx="62" cy="47" rx="8.5" ry="9.5" fill="#ffe27a" stroke="#1a2238" stroke-width="2.4"/>
+<rect x="36.5" y="41" width="3.4" height="12" rx="1.7" fill="#1a2238"/><rect x="60.5" y="41" width="3.4" height="12" rx="1.7" fill="#1a2238"/>
+<path d="M28 34l16 6M72 34l-16 6" stroke="#1a2238" stroke-width="3.2" stroke-linecap="round"/>
+<path d="M33 62q17 15 34 0z" fill="#fff" stroke="#1a2238" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M41 63v5M50 64v6M59 63v5" stroke="#1a2238" stroke-width="1.8"/>
+</symbol>
+<symbol id="c-prz" viewBox="0 0 100 100">
+<path d="M36 82v12M64 82v12" stroke="#1a2238" stroke-width="2.6"/><path d="M27 96c0-5 12-5 12 0zM61 96c0-5 12-5 12 0z" fill="#7a4a1c" stroke="#1a2238" stroke-width="2.4"/>
+<rect x="15" y="18" width="70" height="66" rx="10" fill="#f8cb5c" stroke="#1a2238" stroke-width="2.6"/>
+<path d="M15 28a10 10 0 0 1 10-10h50a10 10 0 0 1 10 10v10H15z" fill="#e2673b" stroke="#1a2238" stroke-width="2.6" stroke-linejoin="round"/>
+<rect x="30" y="9" width="8" height="18" rx="4" fill="#f6f8fd" stroke="#1a2238" stroke-width="2.4"/><rect x="62" y="9" width="8" height="18" rx="4" fill="#f6f8fd" stroke="#1a2238" stroke-width="2.4"/>
+<text x="50" y="35" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="11" fill="#fff">SEXTA</text>
+<ellipse cx="39" cy="57" rx="5" ry="6" fill="#fff" stroke="#1a2238" stroke-width="2"/><ellipse cx="61" cy="57" rx="5" ry="6" fill="#fff" stroke="#1a2238" stroke-width="2"/>
+<circle cx="40" cy="58" r="2.6" fill="#1a2238"/><circle cx="60" cy="58" r="2.6" fill="#1a2238"/>
+<path d="M30 47l14 5M70 47l-14 5" stroke="#1a2238" stroke-width="3" stroke-linecap="round"/>
+<path d="M41 74q9-6 18 0" stroke="#1a2238" stroke-width="3" fill="none" stroke-linecap="round"/>
+</symbol>
+<symbol id="c-train" viewBox="0 0 230 130">
+<path d="M84 86h18" stroke="#1a2238" stroke-width="5"/>
+<rect x="18" y="30" width="28" height="24" rx="2" fill="#ffcf5a" stroke="#1a2238" stroke-width="4"/>
+<rect x="50" y="36" width="28" height="18" rx="2" fill="#7fd3ee" stroke="#1a2238" stroke-width="4"/>
+<path d="M24 42h16M56 45h16" stroke="#1a2238" stroke-width="2.5"/>
+<rect x="6" y="54" width="82" height="42" rx="6" fill="#b06e42" stroke="#1a2238" stroke-width="4"/>
+<path d="M12 70h70" stroke="#1a2238" stroke-width="2.5" opacity=".5"/>
+<rect x="150" y="18" width="18" height="34" rx="2" fill="#566079" stroke="#1a2238" stroke-width="4"/>
+<path d="M144 18h30" stroke="#1a2238" stroke-width="5" stroke-linecap="round"/>
+<rect x="104" y="48" width="86" height="48" rx="10" fill="#e2673b" stroke="#1a2238" stroke-width="4"/>
+<path d="M104 64h86" stroke="#1a2238" stroke-width="2.5" opacity=".45"/>
+<rect x="100" y="20" width="44" height="76" rx="5" fill="#4f63e6" stroke="#1a2238" stroke-width="4"/>
+<rect x="109" y="30" width="26" height="22" rx="3" fill="#f6f8fd" stroke="#1a2238" stroke-width="3"/>
+<path d="M96 20h52" stroke="#1a2238" stroke-width="6" stroke-linecap="round"/>
+<path d="M190 96h28l-28-34z" fill="#ffcf5a" stroke="#1a2238" stroke-width="4" stroke-linejoin="round"/>
+<circle cx="196" cy="56" r="8" fill="#fff4b8" stroke="#1a2238" stroke-width="3.5"/>
+<g fill="#1a2238"><circle cx="26" cy="100" r="12"/><circle cx="68" cy="100" r="12"/><circle cx="124" cy="100" r="15"/><circle cx="168" cy="100" r="15"/></g>
+<g fill="#ffcf5a"><circle cx="26" cy="100" r="4.5"/><circle cx="68" cy="100" r="4.5"/><circle cx="124" cy="100" r="5.5"/><circle cx="168" cy="100" r="5.5"/></g>
+<path d="M124 100h44" stroke="#c7cee8" stroke-width="4" stroke-linecap="round"/>
+</symbol>
+<symbol id="c-rails" viewBox="0 0 1600 40" preserveAspectRatio="none">
+<rect x="0" y="22" width="1600" height="18" fill="#8a6a4a"/>
+<path d="M0 26H1600" stroke="#5a4030" stroke-width="16" stroke-dasharray="14 26"/>
+<path d="M0 12H1600M0 24H1600" stroke="#4a5068" stroke-width="5"/>
+</symbol>
+</defs></svg>
+
+<div id="rotate" role="status"><svg viewBox="0 0 200 200" aria-hidden="true"><rect x="62" y="24" width="76" height="152" rx="14" fill="#ffcf5a" stroke="#1a2238" stroke-width="7"/><rect x="72" y="40" width="56" height="110" rx="4" fill="#1b2f6e"/></svg>Gire o celular para a horizontal.<br>O jogo do trem dos pedidos foi feito para a tela deitada.</div>
+
+<div id="stage">
+<script>
+/* Ajusta o palco de 1600x900 à tela assim que ele existe. */
+(function(){var s=document.getElementById('stage');
+ function f(){var k=Math.min(innerWidth/1600,innerHeight/900);s.style.transform='scale('+k+') translate(-50%,-50%)'}
+ f();addEventListener('resize',f);addEventListener('orientationchange',function(){setTimeout(f,250)});
+ if(window.visualViewport)visualViewport.addEventListener('resize',f);})();
+</script>
+
+  <header id="hud">
+    <div class="mission">Ponto 03 · <b>dlt (data load tool)</b></div>
+    <div class="where" id="where">Partida</div>
+    <div class="stat" id="bagstat">Mochila: <b id="h-bag">0</b> de 7 ferramentas</div>
+    <div class="stat score" id="scorestat">Exercícios certos: <b id="h-score">0</b> de 7</div>
+  </header>
+
+  <div id="map"><svg id="mapsvg" viewBox="0 0 1512 164" preserveAspectRatio="none" aria-label="Mapa da rota do trem dos pedidos"></svg></div>
+
+  <main id="scene">
+    <!-- Bilhete de embarque -->
+    <section class="scene" id="s-ticket">
+      <div class="invite">
+        <div class="left">
+          <p class="label">Antes de partir · autoestudo do ponto 03</p>
+          <p class="title">Trem dos pedidos: o dlt levando a VendaJá até o banco de análise</p>
+          <div class="cast r" data-r="1"><svg viewBox="0 0 100 100"><use href="#c-lia"/></svg><span><b>Lia, a maquinista</b> (guia): faz a pergunta de cada estação e diz o princípio.</span></div>
+          <div class="cast g r" data-r="1"><svg viewBox="0 0 100 100"><use href="#c-grem"/></svg><span><b>Gremlin da carga</b> (antagonista): conta, em primeira pessoa, um erro real descrito no guia.</span></div>
+          <div class="cast p r" data-r="1"><svg viewBox="0 0 100 100"><use href="#c-prz"/></svg><span><b>Prazo</b> (pressão): lembra que o relatório de vendas é sexta.</span></div>
+        </div>
+        <div class="ticket r" data-r="1">
+          <p class="th">Bilhete de embarque · trem dos pedidos</p>
+          <dl>
+            <dt>Quem</dt><dd>Alan, estudando sozinho</dd>
+            <dt>Guia</dt><dd>Lia, a maquinista</dd>
+            <dt>Rota</dt><dd>7 estações, na ordem em que o dlt trabalha</dd>
+            <dt>Destino</dt><dd>O banco de análise da VendaJá</dd>
+            <dt>Tesouro</dt><dd>7 ferramentas na mochila e 7 exercícios</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- Definições -->
+    <section class="scene" id="s-defs">
+      <p class="label">Antes de partir · definições de que a rota depende</p>
+      <p class="title" style="font-size:36px">Cinco palavras para entender a viagem</p>
+      <div class="defs">
+        <p class="def r" data-r="1"><b>dlt (data load tool):</b> biblioteca Python de código aberto que lê dados bagunçados (API, banco SQL, arquivo, lista Python), infere o schema e carrega num destino. Você importa no script e chama <code>pipeline.run(...)</code>; não é serviço nem framework.</p>
+        <p class="def r" data-r="2"><b>Pipeline:</b> move dados do seu código Python para um destino. Nasce com <code>dlt.pipeline(pipeline_name=..., destination=..., dataset_name=...)</code>.</p>
+        <p class="def r" data-r="3"><b>Destino e dataset:</b> destino é onde o dlt carrega (DuckDB, Postgres, BigQuery e outros); dataset é o grupo de tabelas lá dentro, o <code>schema</code> num banco relacional.</p>
+        <p class="def r" data-r="4"><b>Schema do dlt:</b> tabelas, colunas e tipos que o dlt descobre nos dados ao normalizar. Não é o mesmo que o "schema" do banco.</p>
+        <p class="def r" data-r="5"><b>Banco de análise da VendaJá:</b> a cópia de pedidos, pagamentos e lojas feita só para leitura: o modelo de leitura do CQRS (Command Query Responsibility Segregation, separar escrita de leitura), que você estuda no ponto 06.</p>
+      </div>
+    </section>
+
+    <!-- Por que importa -->
+    <section class="scene" id="s-why">
+      <p class="label">Por que isso importa</p>
+      <p class="title" style="font-size:38px">Três jeitos de o relatório de vendas da VendaJá sair errado</p>
+      <div class="cards c3">
+        <div class="card r" data-r="1"><p class="k">Dado chega aninhado</p><h2>O pedido traz a lista de itens dentro</h2><p>APIs REST (Representational State Transfer) devolvem JSON (JavaScript Object Notation) com listas dentro de registros. Alguém precisa transformar isso em tabelas: é o que o dlt faz.</p></div>
+        <div class="card r" data-r="2"><p class="k">Rodar de novo duplica</p><h2>O modo padrão é <code>append</code></h2><p>Rodar o pipeline duas vezes no modo padrão acrescenta tudo de novo: a tabela fica duplicada e as vendas aparecem em dobro.</p></div>
+        <div class="card r" data-r="3"><p class="k">O disco some</p><h2>O contêiner perde o disco a cada execução</h2><p>No cluster, cada execução começa do zero. Para o incremental continuar de onde parou, o dlt precisa achar o state guardado no destino.</p></div>
+      </div>
+    </section>
+
+    <!-- Objetivo -->
+    <section class="scene" id="s-goal">
+      <p class="label">Objetivo em uma frase</p>
+      <p class="title r" data-r="1" style="font-size:46px;line-height:1.15;margin-top:18px">Explicar como o dlt extrai, normaliza e carrega os pedidos da VendaJá, e montar uma carga incremental com merge que não duplica pedido.</p>
+      <div class="chips r" data-r="1" style="margin-top:22px">
+        <span class="chip">Explicar: extract → normalize → load</span>
+        <span class="chip">Aplicar: incremental + merge nos pedidos</span>
+        <span class="chip">Provar: 7 exercícios com o porquê</span>
+      </div>
+    </section>
+
+    <!-- Rota -->
+    <section class="scene" id="s-route">
+      <p class="label">A rota do trem dos pedidos</p>
+      <p class="title" style="font-size:36px">A ordem das estações é a ordem em que o dlt trabalha</p>
+      <div class="flow r" data-r="1">
+        <div class="lead">Toda execução do <code>pipeline.run()</code>:</div>
+        <div class="bx">API da VendaJá<span>fonte</span></div><div class="ar">→</div>
+        <div class="bx">1 Embarque<span>extract</span></div><div class="ar">→</div>
+        <div class="bx">2 Pátio de triagem<span>normalize</span></div><div class="ar">→</div>
+        <div class="bx">3 Armazém<span>load</span></div><div class="ar">→</div>
+        <div class="bx end">Banco de análise<span>destino</span></div>
+      </div>
+      <div class="flow r" data-r="2">
+        <div class="lead">O que garante a carga de todo dia:</div>
+        <div class="bx">4 Agulha<span>modo de escrita</span></div><div class="ar">→</div>
+        <div class="bx">5 Caderneta<span>incremental</span></div><div class="ar">→</div>
+        <div class="bx">6 Etiqueta<span>merge</span></div><div class="ar">→</div>
+        <div class="bx">7 Garagem<span>state no cluster</span></div>
+      </div>
+      <div class="chips r" data-r="3">
+        <span class="chip">Em cada estação:</span><span class="chip">uma pergunta</span><span class="chip">um princípio</span><span class="chip">uma ferramenta para a mochila</span><span class="chip">o caso na VendaJá</span><span class="chip">um exercício</span>
+      </div>
+    </section>
+
+    <!-- Estação 1: extract -->
+    <section class="scene" id="s-s1">
+      <div class="phase">
+        <div class="ask">
+          <p class="label">Pergunta da estação 1 de 7</p>
+          <p class="q">De onde vêm os dados e o que embarca?</p>
+          <p class="label r" data-r="1">Princípio</p>
+          <p class="pr r" data-r="1">Extrair tudo para o disco antes de mexer</p>
+        </div>
+        <div class="cards c3">
+          <div class="card r" data-r="1"><p class="k">Como funciona · extract</p><h2>Primeiro, copiar a carga bruta</h2><p>O dlt extrai os dados por completo da fonte para o disco local, num novo <b>load package</b> com id único (o <code>load_id</code>), ainda no formato em que vieram.</p><p>Aqui já entram as dicas de schema (tipos, chave primária) e o cursor incremental.</p></div>
+          <div class="card tool r" data-r="2"><p class="k">Para a mochila · ferramenta 1</p><h2>Source e resource</h2><p><b>Source</b>: o local que guarda os dados, uma função com <code>@dlt.source</code>. <b>Resource</b>: cada conjunto de dados de mesma estrutura, uma função que faz <code>yield</code> com <code>@dlt.resource</code>.</p><p>Por padrão, o nome do resource vira o nome da tabela.</p></div>
+          <div class="card case r" data-r="3"><p class="k">Na VendaJá</p><h2>A API é a source</h2><p>Se os endpoints de uma API são os resources, a API é a source. A API (Application Programming Interface) da plataforma VendaJá é a source; os endpoints de <b>pedidos</b>, <b>pagamentos</b> e <b>lojas</b> são resources e viram as tabelas de mesmo nome no banco de análise.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Estação 2: normalize -->
+    <section class="scene" id="s-s2">
+      <div class="phase">
+        <div class="ask">
+          <p class="label">Pergunta da estação 2 de 7</p>
+          <p class="q">Qual é o formato desses dados?</p>
+          <p class="label r" data-r="1">Princípio</p>
+          <p class="pr r" data-r="1">O schema nasce dos dados</p>
+        </div>
+        <div class="cards c3">
+          <div class="card r" data-r="1"><p class="k">Como funciona · normalize</p><h2>Separar os vagões</h2><p>O dlt inspeciona os dados, calcula o schema, desmonta estruturas aninhadas em tabelas filhas e cria <b>variant columns</b> quando um valor não bate com o tipo conhecido.</p><p>Só roda se houver extração concluída.</p></div>
+          <div class="card tool r" data-r="2"><p class="k">Para a mochila · ferramenta 2</p><h2>Tabela filha e <code>_dlt_parent_id</code></h2>
+            <div class="json">{"id": 2, "entrega": {"cep": "60000"},
+ "itens": [{"sku": "C3", "qtd": 5}]}</div>
+            <p style="font-size:17px">Dicionário vira coluna com <code>__</code>: <code>entrega__cep</code>. Lista vira tabela filha <code>pedidos__itens</code>, com <code>_dlt_parent_id</code> (aponta para o <code>_dlt_id</code> do pedido) e <code>_dlt_list_idx</code> (posição na lista).</p></div>
+          <div class="card case r" data-r="3"><p class="k">Na VendaJá</p><h2>Os itens viram <code>pedidos__itens</code></h2><p>No laboratório do guia, a primeira carga gerou <code>{'pedidos': 3, 'pedidos__itens': 3}</code>. O pedido com lista de itens vazia não gerou nenhuma linha filha.</p><p>A string <code>updated_at</code> virou timestamp com fuso: o dlt detectou o tipo.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Estação 3: load -->
+    <section class="scene" id="s-s3">
+      <div class="phase">
+        <div class="ask">
+          <p class="label">Pergunta da estação 3 de 7</p>
+          <p class="q">Como a carga chega inteira ao destino?</p>
+          <p class="label r" data-r="1">Princípio</p>
+          <p class="pr r" data-r="1">Carga registrada é carga confiável</p>
+        </div>
+        <div class="cards c3">
+          <div class="card r" data-r="1"><p class="k">Como funciona · load</p><h2>Migrar e descarregar</h2><p>O dlt aplica as migrações de schema no destino e carrega em pedaços menores, os <b>load jobs</b>, que podem rodar em paralelo.</p><p class="r" data-r="2"><b>Caiu a conexão?</b> É seguro rodar de novo: o dlt continua os jobs do pacote atual.</p></div>
+          <div class="card tool r" data-r="3"><p class="k">Para a mochila · ferramenta 3</p><h2><code>_dlt_loads</code> com <code>status = 0</code></h2>
+            <table class="mt"><caption>tabela _dlt_loads</caption><tr><th>load_id</th><th>status</th></tr><tr><td>1796990782.0052433</td><td class="hl">0 = carga completa</td></tr></table>
+            <p style="font-size:17px">Cada linha de dado leva o seu <code>_dlt_load_id</code>. O load também cria as tabelas internas <code>_dlt_version</code> e <code>_dlt_pipeline_state</code>.</p></div>
+          <div class="card case r" data-r="4"><p class="k">Na VendaJá</p><h2>O modelo de leitura só lê carga completa</h2><p>O banco de análise é o lado de leitura. As transformações encadeiam por <code>load_id</code> e ignoram linhas de cargas que ainda não estão em <code>_dlt_loads</code> com <code>status = 0</code>.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Estação 4: modo de escrita -->
+    <section class="scene" id="s-s4">
+      <div class="phase">
+        <div class="ask">
+          <p class="label">Pergunta da estação 4 de 7</p>
+          <p class="q">Meu dado muda ou não?</p>
+          <p class="label r" data-r="1">Princípio</p>
+          <p class="pr r" data-r="1">Escolher o trilho pela pergunta "meu dado muda?"</p>
+        </div>
+        <div class="cards c3">
+          <div class="card r" data-r="1"><p class="k">Como funciona · três trilhos</p><h2>O modo de escrita</h2><p><code>append</code>: acrescenta. <b>É o padrão.</b></p><p><code>replace</code>: substitui tudo.</p><p><code>merge</code>: deduplica e mescla por <code>primary_key</code> e/ou <code>merge_key</code>.</p></div>
+          <div class="card tool r" data-r="2"><p class="k">Para a mochila · ferramenta 4</p><h2><code>write_disposition</code></h2><p>A pergunta de partida da doc: <b>meu dado muda ou não?</b></p><p>Muda → <code>merge</code> com <code>primary_key</code>.</p><p>Evento que nunca muda → <code>append</code> com incremental.</p></div>
+          <div class="card case r" data-r="3"><p class="k">Na VendaJá</p><h2>Pedido muda; auditoria só cresce</h2><p>Pedidos e pagamentos mudam de status (novo → pago): <code>merge</code>. O log de auditoria só ganha eventos novos, que nunca mudam: <code>append</code> com incremental.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Estação 5: incremental -->
+    <section class="scene" id="s-s5">
+      <div class="phase">
+        <div class="ask">
+          <p class="label">Pergunta da estação 5 de 7</p>
+          <p class="q">Como trazer só o que mudou?</p>
+          <p class="label r" data-r="1">Princípio</p>
+          <p class="pr r" data-r="1">Um cursor lembra até onde você foi</p>
+        </div>
+        <div class="cards c3">
+          <div class="card r" data-r="1"><p class="k">Como funciona · cursor</p><h2>A caderneta do maquinista</h2><p>Você indica o <b>cursor field</b>, como <code>updated_at</code>. O dlt guarda o maior valor visto, filtra o que já foi carregado e deduplica.</p></div>
+          <div class="card tool r" data-r="2"><p class="k">Para a mochila · ferramenta 5</p><h2><code>dlt.sources.incremental</code></h2>
+            <div class="json">updated_at=dlt.sources.incremental(
+    "updated_at",
+    initial_value="2026-01-01T00:00:00Z")</div>
+            <p style="font-size:17px">1ª execução: <code>start_value</code> é o <code>initial_value</code>. Nas seguintes: o maior <code>updated_at</code> da execução anterior, guardado no state.</p></div>
+          <div class="card case r" data-r="3"><p class="k">Na VendaJá</p><h2>Só o que mudou embarca</h2><p>Na 2ª carga, o pedido 1 veio de novo com <code>updated_at</code> antigo e foi descartado: só 2 linhas normalizadas.</p><p class="r" data-r="4">Na 3ª execução, nada mudou: <b>0 load packages</b>. O filtro é inclusivo e deduplica o registro com cursor igual ao último valor.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Estação 6: merge -->
+    <section class="scene" id="s-s6">
+      <div class="phase">
+        <div class="ask">
+          <p class="label">Pergunta da estação 6 de 7</p>
+          <p class="q">Como atualizar o pedido sem duplicar?</p>
+          <p class="label r" data-r="1">Princípio</p>
+          <p class="pr r" data-r="1">Uma chave para cada registro</p>
+        </div>
+        <div class="cards c3">
+          <div class="card r" data-r="1"><p class="k">Como funciona · merge</p><h2>Trocar a caixa de mesma etiqueta</h2><p>Com <code>primary_key</code>, o dlt acha o registro existente e mescla em vez de duplicar.</p><p class="r" data-r="2">Estratégia padrão <b>delete-insert</b>: carrega num dataset de staging, deduplica, apaga no destino as linhas com a mesma chave e insere as novas.</p></div>
+          <div class="card tool r" data-r="3"><p class="k">Para a mochila · ferramenta 6</p><h2><code>merge</code> com <code>primary_key</code></h2>
+            <div class="json">@dlt.resource(table_name="pedidos",
+  write_disposition="merge",
+  primary_key="id")</div>
+            <p style="font-size:17px">Com merge, as tabelas filhas também ganham <code>_dlt_root_id</code>, que aponta direto para a tabela raiz.</p></div>
+          <div class="card case r" data-r="4"><p class="k">Na VendaJá · depois da 2ª carga</p>
+            <table class="mt"><tr><th>id</th><th>cliente</th><th>status</th><th></th></tr>
+              <tr><td>1</td><td>Ana</td><td>novo</td><td></td></tr>
+              <tr class="up"><td>2</td><td>Bruno</td><td>pago</td><td>atualizado</td></tr>
+              <tr><td>3</td><td>Carla</td><td>novo</td><td></td></tr>
+              <tr class="hl"><td>4</td><td>Davi</td><td>novo</td><td>inserido</td></tr></table>
+            <p><b>4 linhas, não 6.</b> O merge atualizou o pedido 2 e inseriu o 4.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Estação 7: state no cluster -->
+    <section class="scene" id="s-s7">
+      <div class="phase">
+        <div class="ask">
+          <p class="label">Pergunta da estação 7 de 7</p>
+          <p class="q">Se o contêiner perder o disco, de onde o pipeline continua?</p>
+          <p class="label r" data-r="1">Princípio</p>
+          <p class="pr r" data-r="1">A memória do pipeline mora no destino</p>
+        </div>
+        <div class="cards c3">
+          <div class="card r" data-r="1"><p class="k">Como funciona · state</p><h2>Um dicionário junto dos dados</h2><p>Fica no diretório de trabalho <code>~/.dlt/pipelines/&lt;nome&gt;</code> e também no destino, na tabela <code>_dlt_pipeline_state</code>.</p><p class="r" data-r="2"><b>Disco vazio?</b> O dlt restaura o state do destino e o identifica pelo nome do pipeline, pelo destino e pelo dataset.</p></div>
+          <div class="card tool r" data-r="3"><p class="k">Para a mochila · ferramenta 7</p><h2>O mesmo <code>pipeline_name</code> sempre</h2><p>Não troque nome, destino nem dataset entre execuções.</p><p style="font-size:17px">Segredo por variável de ambiente, com seções separadas por <code>__</code>: <code>DESTINATION__POSTGRES__CREDENTIALS__PASSWORD</code>. Ela tem prioridade sobre os arquivos TOML.</p></div>
+          <div class="card case r" data-r="4"><p class="k">Na VendaJá</p><h2>O contêiner esquece; o banco lembra</h2><p>O pipeline de pedidos roda num contêiner do cluster, entregue por GitOps. Cada execução começa com o disco vazio, e o incremental continua porque o state volta do banco de análise.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Destino: mochila -->
+    <section class="scene" id="s-bag">
+      <p class="label">Destino: o banco de análise da VendaJá · a mochila completa</p>
+      <div class="bag" id="bag">
+        <div class="col"><p class="ph">Estação 1 · extract</p><p class="nm">Source e resource</p><p class="ln">A API é a source; cada endpoint é um resource e vira uma tabela.</p></div>
+        <div class="col"><p class="ph">Estação 2 · normalize</p><p class="nm">Tabela filha e <code>_dlt_parent_id</code></p><p class="ln">A lista de itens vira <code>pedidos__itens</code>, ligada ao pedido.</p></div>
+        <div class="col"><p class="ph">Estação 3 · load</p><p class="nm"><code>_dlt_loads</code> com status 0</p><p class="ln">Ler só carga completa; se cair, rodar de novo é seguro.</p></div>
+        <div class="col"><p class="ph">Estação 4 · modo de escrita</p><p class="nm"><code>write_disposition</code></p><p class="ln">Pergunte antes: meu dado muda ou não?</p></div>
+        <div class="col pick"><span class="star">Comece por esta · 1</span><p class="ph">Estação 5 · incremental</p><p class="nm"><code>incremental</code> com <code>updated_at</code></p><p class="ln">Trazer só o que é novo ou mudou.</p></div>
+        <div class="col pick"><span class="star">Comece por esta · 2</span><p class="ph">Estação 6 · merge</p><p class="nm"><code>merge</code> com <code>primary_key</code></p><p class="ln">Atualizar o pedido sem duplicar.</p></div>
+        <div class="col pick"><span class="star">Comece por esta · 3</span><p class="ph">Estação 7 · state</p><p class="nm">O mesmo <code>pipeline_name</code></p><p class="ln">O state volta do destino quando o contêiner perde o disco.</p></div>
+      </div>
+      <div id="endbtns">
+        <button class="btn" id="b-restart" type="button">↺ Recomeçar a viagem do início</button>
+        <a class="btn alt" href="../README.md">Abrir o guia do ponto 03 (README)</a>
+        <button class="btn alt" id="b-clear" type="button">Apagar minhas respostas salvas</button>
+        <div class="scorechips" id="scorechips"></div>
+      </div>
+    </section>
+  </main>
+
+  <section id="ex" aria-live="polite"></section>
+
+  <div id="dlg">
+    <svg id="face" viewBox="0 0 100 100" aria-hidden="true"><use id="faceuse" href="#c-lia"/></svg>
+    <div id="txt"><div id="who">Lia, a maquinista · guia</div><div id="say"></div><div id="src"></div></div>
+  </div>
+
+  <nav id="nav">
+    <button id="snd" type="button">♪ Som desligado: toque aqui ou tecle M</button>
+    <span id="keys">Setas ← → também navegam</span>
+    <span class="sp"></span>
+    <span id="prog">Fala 1 de 75</span>
+    <button id="bprev" type="button">◀ Fala anterior</button>
+    <button id="bnext" class="main" type="button">Próxima fala ▶</button>
+  </nav>
+
+  <div id="sail" aria-hidden="true">
+    <svg class="bg" viewBox="0 0 1600 682" preserveAspectRatio="none">
+      <circle cx="1110" cy="120" r="56" fill="#ffe27a" stroke="#1a2238" stroke-width="5"/>
+      <path d="M0 540c200-80 420-90 640-40s460 40 620-20s260-40 340 0V682H0z" fill="#5fae5a" stroke="#1a2238" stroke-width="5"/>
+      <path d="M0 586c260-40 520-30 800 0s560 20 800-10V682H0z" fill="#4c9a4b"/>
+      <rect x="0" y="596" width="1600" height="86" fill="#3f8443"/>
+      <use href="#c-rails" x="0" y="580" width="1600" height="40"/>
+    </svg>
+    <div class="sign"><p class="label" id="sl-lab">Estação 1 de 7</p><h2 id="sl-name">Embarque</h2><span class="cc" id="sl-cc">extract</span><p class="pq" id="sl-q"></p><p class="pp" id="sl-pr"></p></div>
+    <div class="num" id="sl-num">1</div>
+    <div class="train"><svg viewBox="0 0 230 130"><use href="#c-train"/></svg></div>
+  </div>
+
+  <div id="arrival">
+    <svg class="bg" viewBox="0 0 1600 900" aria-hidden="true">
+      <circle cx="1330" cy="190" r="90" fill="#ffe27a" stroke="#1a2238" stroke-width="5"/>
+      <g fill="#fff" stroke="#1a2238" stroke-width="4"><path d="M980 150c0-24 40-30 52-12c14-20 56-14 56 10c22 0 30 26 6 30H990c-20 0-24-24-10-28z"/><path d="M180 700c0-20 34-26 44-10c12-18 48-12 48 8c18 0 26 22 4 26h-88c-16 0-20-20-8-24z" opacity="0"/></g>
+      <path d="M0 640c220-110 480-120 760-50s520 40 840-40V900H0z" fill="#5fae5a" stroke="#1a2238" stroke-width="5"/>
+      <path d="M0 720c300-50 620-40 900-10s480 10 700-20V900H0z" fill="#4c9a4b"/>
+      <rect x="0" y="760" width="1600" height="140" fill="#3f8443"/>
+      <use href="#c-rails" x="0" y="790" width="1600" height="44"/>
+    </svg>
+    <div class="train"><svg viewBox="0 0 230 130" aria-hidden="true"><use href="#c-train"/></svg></div>
+    <div class="cap">
+      <p class="label">Ponto 03 do laboratório de plataforma de dados · autoestudo</p>
+      <h1>Trem dos pedidos</h1>
+      <p class="sub">Aprenda o dlt (data load tool) levando os pedidos da VendaJá, uma loja virtual fictícia, até o banco de análise.</p>
+    </div>
+    <button class="cta" id="cta" type="button">▶ Começar a viagem</button>
+    <p class="hint">7 estações, 7 exercícios, uns 25 minutos. Som desligado até o primeiro toque; a tecla M liga e desliga.</p>
+    <button class="resume" id="resume" type="button">Continuar de onde parei</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var KEY='lab-data-platform:03-dlt:jogo-trem-dos-pedidos:v1';
+  var NAMES={lia:'Lia, a maquinista · guia',grem:'Gremlin da carga · o erro que acontece de verdade',prz:'Prazo · o relatório de vendas é sexta'};
+  var POS=[[70,62],[238,52],[406,66],[574,52],[742,66],[910,52],[1078,66],[1246,52],[1430,60]];
+  var STOPS=[['Partida','estação central'],['1 Embarque','extract'],['2 Triagem','normalize'],['3 Armazém','load'],['4 Agulha','modo de escrita'],['5 Caderneta','incremental'],['6 Etiqueta','merge'],['7 Garagem','state no cluster'],['Destino','banco de análise']];
+  var WHERE=['Partida: antes de embarcar','Estação 1 de 7: Embarque <span>· extract</span>','Estação 2 de 7: Pátio de triagem <span>· normalize</span>','Estação 3 de 7: Armazém <span>· load</span>','Estação 4 de 7: Agulha <span>· modo de escrita</span>','Estação 5 de 7: Caderneta do maquinista <span>· carga incremental</span>','Estação 6 de 7: Etiqueta <span>· merge</span>','Estação 7 de 7: Garagem no cluster <span>· state</span>','Destino: banco de análise da VendaJá'];
+  // Chegada a cada estação: rótulo, nome, conceito, pergunta, princípio
+  var SAIL=[
+    ['Estação 1 de 7','Embarque','extract','De onde vêm os dados e o que embarca?','Princípio: <b>extrair tudo para o disco antes de mexer</b>.'],
+    ['Estação 2 de 7','Pátio de triagem','normalize','Qual é o formato desses dados?','Princípio: <b>o schema nasce dos dados</b>.'],
+    ['Estação 3 de 7','Armazém','load','Como a carga chega inteira ao destino?','Princípio: <b>carga registrada é carga confiável</b>.'],
+    ['Estação 4 de 7','Agulha','write_disposition (modo de escrita)','Meu dado muda ou não?','Princípio: <b>escolher o trilho pela pergunta "meu dado muda?"</b>.'],
+    ['Estação 5 de 7','Caderneta do maquinista','carga incremental','Como trazer só o que mudou?','Princípio: <b>um cursor lembra até onde você foi</b>.'],
+    ['Estação 6 de 7','Etiqueta','merge','Como atualizar o pedido sem duplicar?','Princípio: <b>uma chave para cada registro</b>.'],
+    ['Estação 7 de 7','Garagem no cluster','state','Se o contêiner perder o disco, de onde o pipeline continua?','Princípio: <b>a memória do pipeline mora no destino</b>.'],
+    ['Fim da linha','Banco de análise da VendaJá','destino','O que vai na mochila?','As sete ferramentas, na ordem da viagem.']
+  ];
+
+  // Roteiro: st = posição no mapa, scene/rev = cena e quantos itens revelados, bag = total na mochila,
+  // ex = exercício, sail = chegada à estação, pick = destaca três, go = botões finais, src = seção do README.
+  var B=[
+    {arrive:true,st:0,scene:'ticket',rev:0,bag:0,who:'lia',text:'O trem dos pedidos da VendaJá vai partir. Toque para começar.'},
+    {rev:1,who:'lia',text:'Antes de partir: o seu bilhete de embarque.'},
+    {scene:'defs',rev:0,who:'lia',text:'Cinco palavras de que a rota depende.'},
+    {rev:1,who:'lia',text:'dlt: uma biblioteca Python que você importa no script. Não é serviço nem framework.',src:'Em uma frase; Que problema o dlt resolve'},
+    {rev:2,who:'lia',text:'Pipeline: leva os dados do seu código Python até um destino.',src:'Conceitos centrais (Pipeline)'},
+    {rev:3,who:'lia',text:'Destino e dataset: onde as tabelas vão morar.',src:'Conceitos centrais (Destination, Dataset)'},
+    {rev:4,who:'lia',text:'Schema do dlt: o formato que o dlt descobre olhando os dados.',src:'Conceitos centrais (Schema do dlt)'},
+    {rev:5,who:'lia',text:'Banco de análise: a cópia da VendaJá só para leitura, o modelo de leitura.',src:'Como o dlt se conecta (06 CQRS)'},
+    {scene:'why',rev:1,who:'lia',text:'Por que isso importa? Dado de API chega aninhado: o pedido traz a lista de itens dentro.',src:'Que problema o dlt resolve; Como o dlt transforma JSON aninhado'},
+    {rev:2,who:'grem',text:'Eu sou o Gremlin da carga. Rode duas vezes no modo padrão e eu dobro as suas vendas.',src:'Erros comuns, item 1'},
+    {rev:3,who:'lia',text:'E o pipeline roda num contêiner que perde o disco a cada execução.',src:'Erros comuns, item 3'},
+    {who:'prz',text:'O relatório de vendas é sexta. Precisa mesmo de tudo isso?'},
+    {who:'lia',text:'Precisa do certo, na ordem certa. Uma estação de cada vez.'},
+    {scene:'goal',rev:1,who:'lia',text:'Objetivo: explicar o dlt e montar, na VendaJá, uma carga incremental que não duplica pedido.',src:'Mão na massa (objetivo)'},
+    {scene:'route',rev:1,who:'lia',text:'A rota segue a ordem do pipeline.run(): extract, normalize, load.',src:'Como o dlt funciona'},
+    {rev:2,who:'lia',text:'Depois vêm as viagens de todo dia: modo de escrita, incremental, merge e state.',src:'Conceitos centrais; Mão na massa'},
+    {rev:3,who:'lia',text:'Em cada estação: uma pergunta, um princípio, uma ferramenta para a mochila e um exercício.'},
+
+    {sail:1,st:1,scene:'s1',rev:0,who:'lia',text:'Estação 1, Embarque. De onde vêm os dados e o que embarca?'},
+    {rev:1,who:'lia',text:'O extract copia tudo da fonte para o disco, num load package com load_id.',src:'Como o dlt funciona (1. Extract)'},
+    {rev:2,bag:1,who:'lia',text:'Para a mochila: source e resource.',src:'Conceitos centrais (Source, Resource)'},
+    {rev:3,who:'lia',text:'Na VendaJá: a API da plataforma é a source; pedidos, pagamentos e lojas são resources.',src:'Conceitos centrais (Source, Resource)'},
+    {ex:'e1',who:'lia',text:'Exercício da estação 1: classifique as peças do pipeline da VendaJá.',src:'Conceitos centrais (Source, Resource, Destination)'},
+
+    {sail:2,st:2,scene:'s2',rev:0,who:'lia',text:'Estação 2, Pátio de triagem. Qual é o formato desses dados?'},
+    {rev:1,who:'lia',text:'O normalize descobre o schema e desmonta o que está aninhado.',src:'Como o dlt funciona (2. Normalize)'},
+    {rev:2,bag:2,who:'lia',text:'Para a mochila: tabela filha e _dlt_parent_id. Dicionário vira coluna com __; lista vira tabela.',src:'Como o dlt transforma JSON aninhado em tabelas'},
+    {rev:3,who:'lia',text:'Na VendaJá: a lista de itens vira pedidos__itens. Pedido sem itens não gera linha filha.',src:'Mão na massa, Passo 3'},
+    {who:'grem',text:'Pus max_table_nesting=0 no resource. Os itens viraram JSON e a tabela pedidos__itens nem nasceu.',src:'Como o dlt transforma JSON aninhado (max_table_nesting)'},
+    {who:'lia',text:'max_table_nesting limita a profundidade. A doc diz que 2 ou 3 costuma dar o schema mais legível.',src:'Como o dlt transforma JSON aninhado (max_table_nesting)'},
+    {who:'lia',text:'Valor que muda de tipo vira variant column, como __v_text. Não é erro.',src:'Conceitos centrais (Evolução de schema); Erros comuns, item 6'},
+    {ex:'e2',who:'lia',text:'Exercício da estação 2: qual coluna liga o item ao pedido?',src:'Como o dlt transforma JSON aninhado em tabelas'},
+
+    {sail:3,st:3,scene:'s3',rev:0,who:'lia',text:'Estação 3, Armazém. Como a carga chega inteira ao destino?'},
+    {rev:1,who:'lia',text:'O load migra o schema no destino e carrega em pedaços, os load jobs.',src:'Como o dlt funciona (3. Load)'},
+    {rev:2,who:'lia',text:'Caiu a conexão no meio? Rodar de novo é seguro: o dlt continua os jobs do pacote atual.',src:'Como o dlt funciona (3. Load)'},
+    {rev:3,bag:3,who:'lia',text:'Para a mochila: _dlt_loads, onde status 0 quer dizer carga completa.',src:'Conceitos centrais (Load package e load_id)'},
+    {rev:4,who:'lia',text:'Na VendaJá: o modelo de leitura só usa linhas de cargas com status 0.',src:'Como o dlt se conecta (06 CQRS)'},
+    {who:'grem',text:'Dei ao pipeline e ao dataset o mesmo nome. O DuckDB não distinguiu e lançou Binder Error.',src:'Erros comuns, item 5'},
+    {ex:'e3',who:'lia',text:'Exercício da estação 3: ponha a viagem do pedido em ordem.',src:'Como o dlt funciona (diagrama e etapas 1 a 3)'},
+
+    {sail:4,st:4,scene:'s4',rev:0,who:'lia',text:'Estação 4, Agulha. Meu dado muda ou não?',src:'Erros comuns, item 1'},
+    {rev:1,who:'lia',text:'Três trilhos: append acrescenta, replace substitui tudo, merge mescla pela chave.',src:'Conceitos centrais (Write disposition)'},
+    {who:'grem',text:'Rodei duas vezes no modo padrão, o append. O relatório mostrou o dobro de pedidos.',src:'Erros comuns, item 1'},
+    {rev:2,bag:4,who:'lia',text:'Para a mochila: write_disposition, escolhido pela pergunta "meu dado muda?".',src:'Erros comuns, item 1'},
+    {rev:3,who:'lia',text:'Na VendaJá: pedido e pagamento mudam de status, então merge. Log de auditoria só cresce: append com incremental.',src:'Erros comuns, item 1'},
+    {ex:'e4',who:'lia',text:'Exercício da estação 4: qual trilho para cada tabela da VendaJá?',src:'Erros comuns, item 1'},
+
+    {sail:5,st:5,scene:'s5',rev:0,who:'lia',text:'Estação 5, Caderneta do maquinista. Como trazer só o que mudou?'},
+    {rev:1,who:'lia',text:'O incremental guarda o maior updated_at visto e filtra o que já veio.',src:'Conceitos centrais (Incremental)'},
+    {rev:2,bag:5,who:'lia',text:'Para a mochila: dlt.sources.incremental com o cursor updated_at.',src:'Mão na massa, Passo 2'},
+    {rev:3,who:'lia',text:'Na VendaJá: na 2ª carga, o pedido 1 veio igual e foi descartado. Só 2 linhas normalizadas.',src:'Mão na massa, Passo 4'},
+    {rev:4,who:'lia',text:'Na 3ª execução nada mudou: 0 load packages. O filtro é inclusivo e deduplica.',src:'Mão na massa, Passo 4'},
+    {who:'grem',text:'Copiei do tutorial o incremental dentro de params, "since": {"type": "incremental"}. Está DEPRECATED.',src:'Erros comuns, item 7'},
+    {who:'lia',text:'Na REST API source, use o placeholder {incremental.start_value} com a seção incremental.',src:'Erros comuns, item 7'},
+    {ex:'e5',who:'lia',text:'Exercício da estação 5: qual é o start_value da 2ª execução?',src:'Mão na massa, Passos 2 e 4'},
+
+    {sail:6,st:6,scene:'s6',rev:0,who:'lia',text:'Estação 6, Etiqueta. Como atualizar o pedido sem duplicar?'},
+    {rev:1,who:'lia',text:'merge com primary_key: o dlt acha o registro pela chave e mescla.',src:'Mão na massa, Passo 2; Conceitos centrais (Write disposition)'},
+    {rev:2,who:'lia',text:'O padrão é delete-insert: staging, deduplica, apaga a mesma chave, insere.',src:'Mão na massa, Passo 2'},
+    {rev:3,bag:6,who:'lia',text:'Para a mochila: write_disposition="merge" com primary_key="id".',src:'Mão na massa, Passo 2'},
+    {rev:4,who:'lia',text:'Na VendaJá: o pedido 2 virou pago e o pedido 4 entrou. 4 linhas, não 6.',src:'Mão na massa, Passo 4'},
+    {who:'prz',text:'Põe replace e recarrega tudo de uma vez. O relatório é sexta.'},
+    {who:'grem',text:'Fiz isso. A forma curta do replace zerou o state e o incremental voltou ao initial_value.',src:'Erros comuns, item 2'},
+    {who:'lia',text:'Para recarregar tudo, a doc recomenda refresh: drop_data, drop_resources ou drop_sources.',src:'Erros comuns, item 2'},
+    {ex:'e6',who:'lia',text:'Exercício da estação 6: quantas linhas a tabela pedidos tem no fim?',src:'Mão na massa, Passo 4; Perguntas de revisão, 2'},
+
+    {sail:7,st:7,scene:'s7',rev:0,who:'lia',text:'Estação 7, Garagem no cluster. Se o contêiner perder o disco, de onde continua?'},
+    {rev:1,who:'lia',text:'O state vive no diretório local e também no destino, na tabela _dlt_pipeline_state.',src:'Conceitos centrais (State)'},
+    {rev:2,who:'lia',text:'Disco vazio? O dlt restaura o state pelo nome do pipeline, pelo destino e pelo dataset.',src:'Erros comuns, item 3'},
+    {rev:3,bag:7,who:'lia',text:'Para a mochila: o mesmo pipeline_name sempre, e segredo em variável de ambiente.',src:'Erros comuns, item 3; Como o dlt se conecta (04 Kubernetes e OKD)'},
+    {rev:4,who:'lia',text:'Na VendaJá: o contêiner sobe pelo GitOps, começa sem disco, e o state volta do banco de análise.',src:'Como o dlt se conecta (04 e 05)'},
+    {who:'grem',text:'Troquei o pipeline_name entre uma execução e outra. A ligação com o state quebrou.',src:'Erros comuns, item 3'},
+    {who:'grem',text:'E guardei no state a lista de todos os pedidos já vistos. Milhões.',src:'Erros comuns, item 4'},
+    {who:'lia',text:'O state é para pouco: a doc sugere listas de até uns 100 mil itens. Para mais, consulte os dados carregados.',src:'Erros comuns, item 4'},
+    {ex:'e7',who:'lia',text:'Exercício da estação 7: o state volta ou a ligação quebra?',src:'Erros comuns, item 3; Conceitos centrais (State)'},
+
+    {sail:8,st:8,scene:'bag',rev:0,who:'lia',text:'Destino: o banco de análise da VendaJá.'},
+    {who:'lia',text:'A mochila completa: sete ferramentas, na ordem da viagem.'},
+    {who:'prz',text:'Sete ferramentas? O relatório é sexta.'},
+    {pick:true,who:'lia',text:'Comece por três.'},
+    {pick:true,who:'lia',text:'Incremental com updated_at, merge com primary_key e o mesmo pipeline_name. Sem eles, o relatório duplica ou recomeça.',src:'Mão na massa, Passo 2; Erros comuns, itens 1 a 3'},
+    {pick:true,go:true,who:'lia',text:'Agora explique em voz alta e rode o Passo 2 do guia com os pedidos da VendaJá.',src:'Mão na massa'}
+  ];
+
+  // Exercícios: um por estação. O "porquê" de cada alternativa ensina, certa ou errada.
+  var EX={
+    e1:{type:'classify',st:1,kind:'Classificar',q:'Na VendaJá, o que é cada peça do pipeline?',
+      bins:['Source','Resource','Destino'],
+      items:[
+        {t:'A API da plataforma VendaJá',c:0,why:'Source: o local que agrupa os resources. Se os endpoints de uma API são os resources, a API é a source.'},
+        {t:'O endpoint de pedidos da API',c:1,why:'Resource: um conjunto de dados de mesma estrutura e origem. Por padrão, vira a tabela pedidos.'},
+        {t:'O endpoint de pagamentos da API',c:1,why:'Resource: outro conjunto de dados da mesma source; vira a tabela pagamentos.'},
+        {t:'O banco de análise que recebe as tabelas',c:2,why:'Destino: o local onde o dlt cria e mantém o schema e carrega os dados.'}
+      ]},
+    e2:{type:'mc',st:2,kind:'Múltipla escolha',q:'Na tabela pedidos__itens, qual coluna liga cada item ao pedido de onde ele veio?',
+      opts:[
+        {t:'_dlt_list_idx',why:'Essa guarda a posição do item dentro da lista, não o pedido. A ligação com o pedido é o _dlt_parent_id.'},
+        {t:'_dlt_parent_id',ok:true,why:'Na tabela filha, o _dlt_parent_id aponta para o _dlt_id da linha mãe na tabela pedidos.'},
+        {t:'_dlt_load_id',why:'Essa diz de qual carga (load package) a linha veio. Quem liga o item ao pedido é o _dlt_parent_id.'},
+        {t:'_dlt_root_id',why:'Essa só aparece com merge e aponta direto para a tabela raiz. A coluna que sempre liga filha e mãe é o _dlt_parent_id.'}
+      ]},
+    e3:{type:'order',st:3,kind:'Ordenar',q:'Ponha a viagem de um pedido da VendaJá na ordem em que o pipeline.run() trabalha.',
+      items:[
+        'A API da VendaJá devolve os pedidos (a fonte)',
+        'Extract: grava os dados brutos em disco, num load package com load_id',
+        'Normalize: infere o schema e cria a tabela pedidos__itens',
+        'Load: migra o schema no destino e carrega em load jobs',
+        'O banco de análise recebe as tabelas, com o histórico em _dlt_loads'
+      ],
+      shown:[2,4,0,3,1],
+      okwhy:'É sempre extract, normalize, load. O normalize só roda se houver extração concluída, e é ele quem cria a tabela filha; o load migra o schema e carrega no destino, onde ficam as tabelas internas como _dlt_loads.',
+      nowhy:'A ordem do dlt é fixa: fonte, extract (dado bruto em disco), normalize (schema e tabelas filhas, só depois do extract), load (migra e carrega), destino. Veja os itens marcados em vermelho e tente de novo.'},
+    e4:{type:'classify',st:4,kind:'Classificar',q:'Qual trilho para cada tabela da VendaJá? Lembre a pergunta: meu dado muda ou não?',
+      bins:['merge com primary_key','append com incremental'],
+      items:[
+        {t:'Pedidos: o status muda de novo para pago',c:0,why:'O dado muda: o merge acha o pedido pela chave e atualiza a linha em vez de duplicar.'},
+        {t:'Log de auditoria: cada evento gravado nunca muda',c:1,why:'Evento que nunca muda: append com incremental só acrescenta os eventos novos.'},
+        {t:'Pagamentos: o status muda depois da aprovação',c:0,why:'O dado muda: merge pela chave do pagamento, para não ter duas linhas do mesmo pagamento.'},
+        {t:'Lojas: o lojista troca o nome e o endereço da loja',c:0,why:'O dado muda: merge pela chave da loja mantém uma linha por loja.'}
+      ]},
+    e5:{type:'mc',st:5,kind:'Múltipla escolha',q:'Na 2ª execução do pipeline de pedidos, qual é o start_value do incremental?',
+      opts:[
+        {t:'O initial_value, 2026-01-01T00:00:00Z',why:'Só na 1ª execução. Depois, o start_value vem do state, que guarda o maior valor já visto.'},
+        {t:'A data e a hora em que o pipeline começou a rodar',why:'O cursor é um campo dos dados (updated_at), não o relógio da máquina.'},
+        {t:'O maior updated_at da execução anterior, guardado no state',ok:true,why:'No laboratório do guia, a 2ª carga começou em 2026-12-01T12:00:00Z, o maior updated_at da 1ª carga.'},
+        {t:'O menor updated_at da tabela pedidos',why:'O dlt guarda o maior valor visto, justamente para filtrar o que já foi carregado.'}
+      ]},
+    e6:{type:'mc',st:6,kind:'Múltipla escolha',q:'Carga 1: pedidos 1, 2 e 3. Carga 2: pedido 1 igual, pedido 2 mudou para pago, pedido 4 novo. Com incremental e merge por id, quantas linhas a tabela pedidos tem no fim?',
+      opts:[
+        {t:'3 linhas',why:'O pedido 4 é novo, e o merge insere o que não acha pela chave. Ficam 4.'},
+        {t:'4 linhas',ok:true,why:'O incremental descartou o pedido 1, o merge atualizou o 2 e inseriu o 4: 4 linhas, não 6.'},
+        {t:'5 linhas',why:'Seria append com incremental: o pedido 2 entraria de novo, duplicado. O merge troca a linha pela chave.'},
+        {t:'6 linhas',why:'Seria rodar de novo no append, sem incremental: o erro comum número 1, dados duplicados.'}
+      ]},
+    e7:{type:'classify',st:7,kind:'Classificar',q:'O pipeline roda num contêiner do cluster. Em cada caso, o state volta do destino ou a ligação quebra?',
+      bins:['O state volta','A ligação quebra'],
+      items:[
+        {t:'Contêiner novo, disco vazio, mesmo pipeline_name, destino e dataset',c:0,why:'O dlt restaura o state da _dlt_pipeline_state, porque nome, destino e dataset batem.'},
+        {t:'Trocar o pipeline_name entre uma execução e outra',c:1,why:'O state é identificado pelo nome do pipeline. Nome novo, state não encontrado.'},
+        {t:'Trocar o dataset_name de loja para loja_v2',c:1,why:'O dataset também identifica o state. Dataset novo quebra a ligação.'},
+        {t:'Passar a senha por DESTINATION__POSTGRES__CREDENTIALS__PASSWORD',c:0,why:'A senha não identifica o state; só nome do pipeline, destino e dataset. E a variável de ambiente tem prioridade sobre o TOML.'}
+      ]}
+  };
+  var EXIDS=['e1','e2','e3','e4','e5','e6','e7'];
+  var EXBEAT={}; B.forEach(function(b,i){if(b.ex)EXBEAT[b.ex]=i});
+
+  var stage=document.getElementById('stage'), dlg=document.getElementById('dlg'), exEl=document.getElementById('ex');
+  var cur=0, lastBag=0, ans={}, prevB=null;
+  function q(s,c){return [].slice.call((c||document).querySelectorAll(s))}
+  function $(id){return document.getElementById(id)}
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  // código entre crases vira <code>
+  function fmt(s){return esc(s).replace(/(_dlt_\w+|pedidos__itens|pipeline\.run\(\)|start_value|initial_value|updated_at|primary_key|pipeline_name|dataset_name|DESTINATION__POSTGRES__CREDENTIALS__PASSWORD|loja_v2)/g,'<code>$1</code>')}
+
+  // ---------- Guardar progresso ----------
+  function readSaved(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){return {}}}
+  function load(){var s=readSaved(); ans=s.ans||{}; return s}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify({cur:cur,ans:ans}))}catch(e){}}
+
+  // ---------- Mapa ----------
+  function buildMap(){
+    var s='', d='M'+POS[0][0]+' '+POS[0][1];
+    for(var i=1;i<POS.length;i++){var a=POS[i-1],b=POS[i],m=(b[0]-a[0])/2; d+=' C'+(a[0]+m)+' '+a[1]+' '+(b[0]-m)+' '+b[1]+' '+b[0]+' '+b[1]}
+    s+='<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a8fd0"/><stop offset="1" stop-color="#8fd0f0"/></linearGradient></defs>';
+    s+='<rect width="1512" height="164" fill="url(#sky)"/>';
+    s+='<g class="cl"><path d="M0 26c0-12 20-15 26-6c7-10 28-7 28 5c11 0 15 13 3 15H6c-10 0-12-12-6-14z" fill="#fff" stroke="#1a2238" stroke-width="3"/></g>';
+    s+='<g class="cl two"><path d="M0 18c0-10 16-12 21-5c6-8 22-6 22 4c9 0 12 10 2 12H5c-8 0-10-9-5-11z" fill="#fff" stroke="#1a2238" stroke-width="3"/></g>';
+    s+='<path d="M0 92c180-30 360-26 520-6s340 20 520-4s340-24 472 0V164H0z" fill="#5fae5a" stroke="#1a2238" stroke-width="3"/>';
+    s+='<path d="M0 112c260-16 520-10 780 0s520 8 732-6V164H0z" fill="#4c9a4b"/>';
+    s+='<path d="'+d+'" fill="none" stroke="#8a6a4a" stroke-width="20" stroke-linecap="round"/>';
+    s+='<path d="'+d+'" fill="none" stroke="#5a4030" stroke-width="18" stroke-dasharray="4 9"/>';
+    s+='<path d="'+d+'" transform="translate(0,-5)" fill="none" stroke="#c7cee8" stroke-width="3"/>';
+    s+='<path d="'+d+'" transform="translate(0,5)" fill="none" stroke="#c7cee8" stroke-width="3"/>';
+    POS.forEach(function(p,i){
+      var lab=STOPS[i], num=i===0?'P':(i===8?'★':String(i));
+      s+='<g class="node" data-p="'+i+'"><circle cx="'+p[0]+'" cy="'+p[1]+'" r="17"/><text class="num" x="'+p[0]+'" y="'+(p[1]+7)+'" text-anchor="middle">'+num+'</text>'+
+         '<text class="pl" x="'+p[0]+'" y="'+(p[1]+46)+'" text-anchor="middle">'+lab[0]+'</text>'+
+         '<text class="pc" x="'+p[0]+'" y="'+(p[1]+66)+'" text-anchor="middle">'+lab[1]+'</text></g>';
+    });
+    s+='<g id="hero"><g transform="translate(-50,-56)"><circle class="puff" cx="78" cy="2" r="7" fill="#fff" opacity=".9"/><circle class="puff b" cx="78" cy="2" r="6" fill="#fff" opacity=".9"/><use href="#c-train" width="100" height="57"/></g></g>';
+    $('mapsvg').innerHTML=s;
+  }
+
+  // ---------- Exercícios ----------
+  function isRight(id){
+    var e=EX[id], a=ans[id]; if(a===undefined||a===null)return false;
+    if(e.type==='mc')return !!(e.opts[a]&&e.opts[a].ok);
+    if(e.type==='classify')return e.items.every(function(it,i){return a[i]===it.c});
+    if(e.type==='order')return a.length===e.items.length&&a.every(function(v,i){return v===i});
+    return false;
+  }
+  function score(){return EXIDS.filter(isRight).length}
+  function renderEx(id){
+    var e=EX[id], a=ans[id], h='';
+    h+='<div class="exh"><p class="label">Exercício da estação '+e.st+' de 7 · '+e.kind+'</p></div>';
+    h+='<p class="exq">'+fmt(e.q)+'</p>';
+    if(e.type==='mc'){
+      h+='<div class="opts">';
+      e.opts.forEach(function(o,i){
+        var c=''; if(a!==undefined&&a!==null){ if(i===a)c=o.ok?' ok':' no'; }
+        h+='<button type="button" class="opt'+c+'" data-act="mc" data-i="'+i+'"><i>'+(i+1)+'</i><span>'+fmt(o.t)+'</span></button>';
+      });
+      h+='</div>';
+      if(a!==undefined&&a!==null){var o=e.opts[a];
+        h+='<div class="fb '+(o.ok?'ok':'no')+'"><b class="t">'+(o.ok?'Certo. Por quê:':'Ainda não. Por quê:')+'</b>'+fmt(o.why)+(o.ok?'':' Escolha outra alternativa.')+'</div>';
+      } else h+='<p class="exhint">Clique numa alternativa ou tecle 1 a 4. A resposta fica salva neste navegador, e você pode trocar quantas vezes quiser.</p>';
+    }
+    if(e.type==='classify'){
+      a=a||[];
+      h+='<div class="cls">';
+      e.items.forEach(function(it,i){
+        var v=a[i], done=v!==undefined&&v!==null, ok=done&&v===it.c;
+        h+='<div class="row'+(done?(ok?' ok':' no'):'')+'"><span class="it">'+fmt(it.t)+'</span><span class="bins">';
+        e.bins.forEach(function(bn,j){h+='<button type="button" class="bin'+(v===j?' sel':'')+'" data-act="cls" data-i="'+i+'" data-j="'+j+'">'+fmt(bn)+'</button>'});
+        h+='</span>'+(done?'<span class="why">'+(ok?'✓ Certo. ':'✗ Não. A certa é “'+fmt(e.bins[it.c])+'”. ')+fmt(it.why)+'</span>':'')+'</div>';
+      });
+      h+='</div>';
+      var n=a.filter(function(v){return v!==undefined&&v!==null}).length;
+      if(n<e.items.length)h+='<p class="exhint">Escolha uma coluna para cada linha. O porquê aparece logo abaixo de cada resposta.</p>';
+      else h+='<p class="exhint">'+(isRight(id)?'Tudo certo nesta estação.':'Há linhas em vermelho: leia o porquê e troque a escolha.')+'</p>';
+    }
+    if(e.type==='order'){
+      a=a||[];
+      var full=a.length===e.items.length;
+      h+='<div class="ord"><div><h3>'+(full?'Resultado da sua ordem':'Peças embaralhadas: clique na próxima')+'</h3><div class="pool">';
+      e.shown.forEach(function(k){ if(a.indexOf(k)<0)h+='<button type="button" class="piece" data-act="ord" data-k="'+k+'">'+fmt(e.items[k])+'</button>' });
+      if(full){var okk=isRight(id); h+='<div class="fb '+(okk?'ok':'no')+'"><b class="t">'+(okk?'Certo. Por quê:':'Ainda não. Por quê:')+'</b>'+fmt(okk?e.okwhy:e.nowhy)+'</div>'}
+      h+='</div></div><div><h3>Sua ordem</h3><div class="slots">';
+      for(var i=0;i<e.items.length;i++){
+        var k=a[i], c=full?(k===i?' ok':' no'):'';
+        h+='<div class="slot'+c+'"><i>'+(i+1)+'</i><span>'+(k!==undefined?fmt(e.items[k]):'')+'</span></div>';
+      }
+      h+='</div><div class="ordbtns"><button type="button" class="btn alt" data-act="undo">Desfazer a última peça</button><button type="button" class="btn alt" data-act="reset">Recomeçar esta ordem</button></div></div></div>';
+    }
+    exEl.innerHTML=h;
+  }
+  exEl.addEventListener('click',function(ev){
+    var t=ev.target.closest('[data-act]'); if(!t)return;
+    var id=B[cur].ex; if(!id)return; var e=EX[id], act=t.dataset.act, before=isRight(id), complete=false;
+    audioOn();
+    if(act==='mc'){ans[id]=+t.dataset.i; complete=true}
+    if(act==='cls'){var a=(ans[id]||[]).slice(); a[+t.dataset.i]=+t.dataset.j; ans[id]=a; var it=e.items[+t.dataset.i]; sndAnswer(+t.dataset.j===it.c); }
+    if(act==='ord'){var o=(ans[id]||[]).slice(); o.push(+t.dataset.k); ans[id]=o; complete=o.length===e.items.length; if(!complete)sndPop()}
+    if(act==='undo'){var u=(ans[id]||[]).slice(); u.pop(); ans[id]=u}
+    if(act==='reset'){ans[id]=[]}
+    if(complete)sndAnswer(isRight(id));
+    save(); renderEx(id); updScore(before!==isRight(id));
+  });
+
+  function updScore(bump){
+    $('h-score').textContent=score();
+    if(bump){var s=$('scorestat'); s.classList.remove('bump'); void s.offsetWidth; s.classList.add('bump')}
+    var h=''; EXIDS.forEach(function(id){var a=ans[id], tried=a!==undefined&&a!==null&&!(Array.isArray(a)&&!a.length), ok=isRight(id);
+      h+='<button type="button" class="sc'+(ok?' ok':(tried?' no':''))+'" data-go="'+EXBEAT[id]+'">Estação '+EX[id].st+': '+(ok?'certo':(tried?'refazer':'não feito'))+'</button>'});
+    $('scorechips').innerHTML=h;
+  }
+  $('scorechips').addEventListener('click',function(ev){var t=ev.target.closest('[data-go]'); if(t){cur=+t.dataset.go; render()}});
+
+  // ---------- Desenho de cada fala ----------
+  function render(){
+    var st=0, scene='ticket', rev=0, bag=0;
+    for(var i=0;i<=cur;i++){
+      if(B[i].st!==undefined)st=B[i].st;
+      if(B[i].scene){scene=B[i].scene;rev=0}
+      if(B[i].rev!==undefined)rev=B[i].rev;
+      if(B[i].bag!==undefined)bag=B[i].bag;
+    }
+    var b=B[cur];
+    $('hero').setAttribute('transform','translate('+POS[st][0]+','+POS[st][1]+')');
+    q('#map .node').forEach(function(n){var p=+n.dataset.p; n.classList.toggle('cur',p===st); n.classList.toggle('done',p<st)});
+    q('.scene').forEach(function(s){s.classList.toggle('on',s.id==='s-'+scene)});
+    q('#s-'+scene+' .r').forEach(function(e){e.classList.toggle('on',+e.dataset.r<=rev)});
+    $('bag').classList.toggle('picked',!!b.pick);
+    $('endbtns').classList.toggle('show',!!b.go);
+    $('arrival').classList.toggle('on',!!b.arrive);
+    var sv=readSaved(); $('resume').classList.toggle('show',!!(sv.cur&&sv.cur>0&&b.arrive));
+    if(sv.cur>0)$('resume').textContent='Continuar de onde parei (fala '+(sv.cur+1)+' de '+B.length+')';
+    $('sail').classList.toggle('on',!!b.sail);
+    if(b.sail){var sp=SAIL[b.sail-1]; $('sl-lab').textContent=sp[0]; $('sl-name').textContent=sp[1]; $('sl-cc').textContent=sp[2]; $('sl-q').textContent=sp[3]; $('sl-pr').innerHTML=sp[4]; $('sl-num').textContent=b.sail===8?'★':b.sail}
+    stage.classList.toggle('exmode',!!b.ex);
+    if(b.ex)renderEx(b.ex);
+    $('where').innerHTML=b.ex?WHERE[st]+' <span>· exercício</span>':WHERE[st];
+    dlg.className=b.who;
+    $('faceuse').setAttribute('href','#c-'+b.who);
+    var f=$('face'); f.classList.remove('pop'); void f.getBoundingClientRect(); f.classList.add('pop');
+    if(b.who==='grem'){void dlg.offsetWidth; dlg.classList.add('shake')}
+    $('who').textContent=NAMES[b.who];
+    $('say').innerHTML=fmt(b.text);
+    $('src').textContent=b.src?'Fonte no README do ponto 03: seção '+b.src:'';
+    $('h-bag').textContent=bag;
+    var bs=$('bagstat'); if(bag>lastBag){bs.classList.remove('bump'); void bs.offsetWidth; bs.classList.add('bump')} lastBag=bag;
+    updScore(false);
+    $('prog').textContent='Fala '+(cur+1)+' de '+B.length;
+    $('bnext').disabled=cur===B.length-1; $('bprev').disabled=cur===0;
+    sfx(b,scene);
+    if(!b.arrive)save();
+    try{history.replaceState(null,'',location.pathname+location.search+'#'+cur)}catch(e){}
+  }
+
+  // ---------- Som sintetizado (Web Audio), desligado até o primeiro toque ----------
+  var AC=null, master=null, muted=false;
+  function audioOn(){
+    if(AC){ if(AC.state==='suspended')AC.resume().then(showSnd); return }
+    var C=window.AudioContext||window.webkitAudioContext; if(!C)return;
+    AC=new C(); master=AC.createGain(); master.gain.value=muted?0:1; master.connect(AC.destination);
+    AC.onstatechange=showSnd; showSnd();
+  }
+  function showSnd(){var e=$('snd'), run=AC&&AC.state==='running';
+    e.textContent=!run?'♪ Som desligado: toque aqui ou tecle M':(muted?'♪ Som desligado (tecle M para ligar)':'♪ Som ligado (tecle M para desligar)');
+    e.classList.toggle('on',!!run&&!muted)}
+  function toggleMute(){ if(!AC){audioOn();return} if(AC.state!=='running'){AC.resume().then(showSnd);return} muted=!muted; master.gain.setTargetAtTime(muted?0:1,AC.currentTime,0.05); showSnd() }
+  function noiseBuf(sec){var n=Math.floor(AC.sampleRate*sec), b=AC.createBuffer(1,n,AC.sampleRate), d=b.getChannelData(0); for(var i=0;i<n;i++)d[i]=Math.random()*2-1; return b}
+  function tone(t,f,d,v,type){var o=AC.createOscillator(), g=AC.createGain(); o.type=type||'triangle'; o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(v,t+0.012); g.gain.exponentialRampToValueAtTime(0.0001,t+d); o.connect(g); g.connect(master); o.start(t); o.stop(t+d+0.03)}
+  function whistle(t){ // apito do trem: acorde com vibrato
+    [587,740,880].forEach(function(f){var o=AC.createOscillator(), g=AC.createGain(), lfo=AC.createOscillator(), lg=AC.createGain();
+      o.type='sine'; o.frequency.value=f; lfo.frequency.value=6; lg.gain.value=f*0.008; lfo.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.07,t+0.08); g.gain.setValueAtTime(0.07,t+0.7); g.gain.exponentialRampToValueAtTime(0.0001,t+1.1);
+      o.connect(g); g.connect(master); o.start(t); lfo.start(t); o.stop(t+1.15); lfo.stop(t+1.15)}) }
+  function chug(t,n){ // resfolegar da locomotiva
+    for(var i=0;i<n;i++){var s=AC.createBufferSource(); s.buffer=noiseBuf(0.16); var bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=900; bp.Q.value=0.8;
+      var g=AC.createGain(), st=t+i*0.24, v=0.28*(1-i/(n+2)); g.gain.setValueAtTime(0.0001,st); g.gain.exponentialRampToValueAtTime(v,st+0.02); g.gain.exponentialRampToValueAtTime(0.0001,st+0.15);
+      s.connect(bp); bp.connect(g); g.connect(master); s.start(st); s.stop(st+0.17)} }
+  function thunk(t){var o=AC.createOscillator(), g=AC.createGain(); o.type='sine'; o.frequency.setValueAtTime(190,t); o.frequency.exponentialRampToValueAtTime(70,t+0.16);
+    g.gain.setValueAtTime(0.22,t); g.gain.exponentialRampToValueAtTime(0.0005,t+0.22); o.connect(g); g.connect(master); o.start(t); o.stop(t+0.25)}
+  function attn(t,v){tone(t,392,0.18,v||0.12); tone(t+0.13,587,0.26,v||0.12)}
+  function pop(t){tone(t,740,0.09,0.1); tone(t+0.055,1110,0.11,0.08)}
+  function chime(t){[523,659,784,1047].forEach(function(f,i){tone(t+i*0.11,f,0.42,0.11,'sine')})}
+  function ding(t){tone(t,1568,0.55,0.1,'sine'); tone(t+0.16,1976,0.5,0.08,'sine')}
+  function cackle(t){ // risadinha aguda do Gremlin
+    var bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1400; bp.Q.value=1.4; bp.connect(master);
+    for(var i=0;i<5;i++){var st=t+i*0.12, f0=520-i*30, o=AC.createOscillator(), g=AC.createGain(); o.type='sawtooth';
+      o.frequency.setValueAtTime(f0*1.15,st); o.frequency.exponentialRampToValueAtTime(f0*0.85,st+0.09);
+      g.gain.setValueAtTime(0.0001,st); g.gain.exponentialRampToValueAtTime(0.35,st+0.015); g.gain.exponentialRampToValueAtTime(0.0001,st+0.1);
+      o.connect(g); g.connect(bp); o.start(st); o.stop(st+0.11)} }
+  function grumble(t){ // resmungo do Prazo
+    var o=AC.createOscillator(), g=AC.createGain(), lp=AC.createBiquadFilter(); o.type='sawtooth'; lp.type='lowpass'; lp.frequency.value=650;
+    o.frequency.setValueAtTime(120,t); o.frequency.linearRampToValueAtTime(160,t+0.25); o.frequency.linearRampToValueAtTime(90,t+0.6);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.25,t+0.05); g.gain.exponentialRampToValueAtTime(0.0001,t+0.65);
+    o.connect(lp); lp.connect(g); g.connect(master); o.start(t); o.stop(t+0.7); thunk(t+0.1); thunk(t+0.32)}
+  function right(t){tone(t,660,0.16,0.12); tone(t+0.1,880,0.18,0.12); tone(t+0.2,1320,0.3,0.1,'sine')}
+  function wrong(t){var o=AC.createOscillator(), g=AC.createGain(), lp=AC.createBiquadFilter(); o.type='square'; lp.type='lowpass'; lp.frequency.value=900;
+    o.frequency.setValueAtTime(220,t); o.frequency.linearRampToValueAtTime(150,t+0.3);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.12,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+0.34);
+    o.connect(lp); lp.connect(g); g.connect(master); o.start(t); o.stop(t+0.36)}
+  function ready(){return AC&&AC.state==='running'}
+  function sndAnswer(ok){if(ready())(ok?right:wrong)(AC.currentTime+0.02)}
+  function sndPop(){if(ready())pop(AC.currentTime+0.02)}
+  function sfx(b,scene){
+    if(!ready()){prevB=b;return}
+    var t=AC.currentTime+0.02, p=prevB||{};
+    if(b.who==='grem')cackle(t+0.05);
+    else if(b.who==='prz')grumble(t+0.05);
+    else if(b.sail&&b.sail!==p.sail){chug(t,6); whistle(t+1.3)}
+    else if(b.ex&&b.ex!==p.ex){attn(t)}
+    else if(b.pick&&!p.pick){chime(t)}
+    else if(b.go){ding(t)}
+    else if(b.bag!==undefined&&b.bag!==p.bag){thunk(t); tone(t+0.05,660,0.12,0.06)}
+    else if(/^Na VendaJá/.test(b.text)){ding(t)}
+    else if(b.scene){attn(t,0.08)}
+    else if(b.rev!==undefined){pop(t)}
+    prevB=b;
+  }
+
+  // ---------- Navegação ----------
+  function go(i){ if(i<0||i>=B.length)return; cur=i; render() }
+  function next(){ if(B[cur].arrive&&ready()){var t=AC.currentTime+0.05; chug(t,4); whistle(t+0.8)} go(cur+1) }
+  function prev(){ go(cur-1) }
+
+  addEventListener('keydown',function(e){
+    if(e.altKey||e.ctrlKey||e.metaKey)return;
+    var k=e.key.toLowerCase();
+    if(k==='m'){toggleMute();return}
+    audioOn();
+    if(['arrowright','pagedown'].indexOf(k)>=0){e.preventDefault();next()}
+    else if(['arrowleft','pageup'].indexOf(k)>=0){e.preventDefault();prev()}
+    else if((k===' '||k==='enter')&&!(e.target&&e.target.closest&&e.target.closest('button,a'))){e.preventDefault();next()}
+    else if(k==='home'){e.preventDefault();go(0)}
+    else if(k==='end'){e.preventDefault();go(B.length-1)}
+    else if(/^[1-4]$/.test(k)&&B[cur].ex&&EX[B[cur].ex].type==='mc'){var btn=exEl.querySelector('[data-act="mc"][data-i="'+(+k-1)+'"]'); if(btn)btn.click()}
+  });
+  $('snd').addEventListener('click',function(e){e.stopPropagation();toggleMute()});
+  $('bnext').addEventListener('click',function(){audioOn();next()});
+  $('bprev').addEventListener('click',function(){audioOn();prev()});
+  $('cta').addEventListener('click',function(){audioOn();next()});
+  $('resume').addEventListener('click',function(){audioOn();var s=readSaved(); go(s.cur||1)});
+  $('b-restart').addEventListener('click',function(){go(0)});
+  $('b-clear').addEventListener('click',function(){ if(confirm('Apagar todas as respostas salvas dos exercícios do trem dos pedidos?')){ans={};save();render()} });
+  addEventListener('hashchange',function(){var h=parseInt(location.hash.replace('#',''),10); if(h>=0&&h<B.length&&h!==cur){cur=h;render()}});
+  // primeiro toque em qualquer lugar liga o som (nunca antes)
+  addEventListener('pointerdown',function once(){audioOn();removeEventListener('pointerdown',once)},{once:true});
+
+  // Início: a fala do endereço (#23) tem prioridade; sem ela, abre na abertura.
+  buildMap();
+  var saved=load();
+  var h=parseInt(location.hash.replace('#',''),10); if(h>=0&&h<B.length)cur=h;
+  render();
+  if(!(saved.cur>0))$('resume').classList.remove('show');
+})();
+</script>
+</body>
+</html>

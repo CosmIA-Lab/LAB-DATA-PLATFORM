@@ -1,6 +1,6 @@
 # Mapa do estudo — como as seis peças formam uma plataforma de dados
 
-**Em uma frase.** Extratores leem dados de sistemas de origem e carregadores gravam num banco de leitura (Singer, Meltano ou dlt); esses pipelines rodam como jobs agendados num cluster (Kubernetes ou OKD); o que roda no cluster é declarado num repositório Git e aplicado por um agente (GitOps); e o banco que recebe os dados funciona como um modelo de leitura separado do sistema que escreve (a ideia central do CQRS).
+**Em uma frase.** Extratores leem dados de sistemas de origem e carregadores gravam num banco de leitura (Singer, Meltano ou dlt); esses pipelines rodam como jobs agendados num cluster (Kubernetes ou OKD); o que roda no cluster é declarado num repositório Git e aplicado por um agente (GitOps); e o banco que recebe os dados é uma cópia separada só para leitura. O ponto 06 mostra até onde isso se parece com o modelo de leitura do CQRS e onde a comparação quebra: uma cópia feita por ELT é um banco de relatórios (o *Reporting Database* de Martin Fowler), não CQRS completo.
 
 ## O desenho inteiro
 
@@ -26,7 +26,7 @@ flowchart LR
     end
 
     AGENTE[Agente GitOps<br/>Argo CD ou Flux]
-    LEITURA[(Banco de leitura<br/>modelo de leitura do CQRS, ponto 06)]
+    LEITURA[(Banco de análise<br/>cópia só para leitura, ponto 06)]
 
     API --> TAP
     DB --> TAP
@@ -45,7 +45,7 @@ flowchart LR
 | dlt | Biblioteca de pipelines | Pipeline escrito em Python, com schema inferido e dados aninhados normalizados | Singer com Meltano |
 | Kubernetes e OKD | Execução | Roda o pipeline como job agendado, reinicia quando falha, isola configuração e segredos | OKD é um Kubernetes com mais coisas embutidas |
 | GitOps | Entrega | O estado do cluster é o que está no Git; o agente corrige qualquer mudança feita à mão | Pipeline de CI que executa `kubectl apply` (modelo push) |
-| CQRS | Arquitetura | Escrita e leitura com modelos separados, ligados por eventos ou cópia, aceitando atraso na leitura | Um modelo único para ler e escrever |
+| CQRS | Arquitetura | Escrita e leitura com modelos separados dentro do mesmo sistema, ligados por eventos, aceitando atraso na leitura. O banco de análise alimentado por ELT lembra o modelo de leitura, mas é um banco de relatórios, não CQRS completo | Um modelo único para ler e escrever |
 
 ## Três ideias que atravessam todos os pontos
 

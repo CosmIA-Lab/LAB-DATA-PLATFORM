@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Os trilhos do Meltano · jogo de autoestudo do ponto 02</title>
+<style>
+/* Fonte: Atkinson Hyperlegible se estiver instalada na máquina; senão, a fonte do sistema. Nenhum arquivo externo. */
+@font-face{font-family:"AH Local";src:local("Atkinson Hyperlegible"),local("AtkinsonHyperlegible-Regular"),local("Atkinson Hyperlegible Next"),local("Atkinson Hyperlegible Next Regular");font-weight:400}
+@font-face{font-family:"AH Local";src:local("Atkinson Hyperlegible Bold"),local("AtkinsonHyperlegible-Bold"),local("Atkinson Hyperlegible Next Bold"),local("Atkinson Hyperlegible Next");font-weight:700}
+:root{
+  --bg:#0f1530; --surface:#1b2446; --line:#3d4a7e; --fg:#ffffff; --dim:#d3daf3; --ink:#0a0e1f;
+  --accent:#ffd84d; --ok:#6ef0a8; --ok-soft:#123d2a; --no:#ff9b91; --no-soft:#4a1f27; --blue:#9fb8ff;
+  --f:"Atkinson Hyperlegible","AH Local","Atkinson Hyperlegible Next",system-ui,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+  --mono:"Atkinson Hyperlegible Mono",ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#05070f;color:var(--fg);font-family:var(--f)}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:var(--bg);transform-origin:0 0;overflow:hidden}
+code{font-family:var(--mono);font-size:.9em;font-weight:700;color:#ffe680;background:var(--ink);border:1.5px solid #46558f;border-radius:6px;padding:0 6px;white-space:nowrap}
+button{font-family:var(--f)}
+button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+
+/* Barra superior (HUD) */
+#hud{position:absolute;left:48px;right:48px;top:18px;height:52px;display:flex;align-items:center;gap:14px}
+#hud .mission{white-space:nowrap;font-size:20px;font-weight:700;color:var(--dim);line-height:1.1}
+#hud .mission b{color:var(--accent)}
+#hud .mission small{display:block;font-size:14px;font-weight:400;color:var(--dim)}
+#hud .sp{flex:1}
+#hst{font-size:20px;font-weight:700;color:var(--ink);background:#cfe0ff;border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);padding:6px 14px;white-space:nowrap}
+.stat{font-size:17px;font-weight:700;color:var(--ink);background:var(--accent);border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);padding:6px 12px;white-space:nowrap}
+.stat b{font-size:21px}
+.stat.okst{background:var(--ok)}
+.stat.bump{animation:bump .4s ease}
+@keyframes bump{50%{transform:scale(1.14)}}
+#snd{white-space:nowrap;font-size:16px;font-weight:700;color:var(--dim);background:transparent;border:2px solid var(--line);border-radius:10px;padding:7px 12px;cursor:pointer}
+#snd.on{color:var(--ok);border-color:var(--ok)}
+
+/* Mapa da ferrovia */
+#map{position:absolute;left:48px;right:48px;top:80px;height:214px;border:4px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);overflow:hidden;background:#1d3f86;transition:opacity .45s ease}
+#map svg{width:100%;height:100%;display:block}
+#map .lbl{font-family:var(--f);font-size:18px;font-weight:700;fill:#fff;paint-order:stroke;stroke:var(--ink);stroke-width:5px;stroke-linejoin:round}
+#map .num{font-family:var(--f);font-size:19px;font-weight:700;fill:var(--ink)}
+#map .node circle.dot{fill:#fff;stroke:var(--ink);stroke-width:3.5}
+#map .node.cur circle.dot{fill:var(--accent)}
+#map .node.cur .lbl{fill:var(--accent)}
+#map .node.done circle.dot{fill:var(--ok)}
+#hero{transition:transform 1.5s cubic-bezier(.45,0,.25,1)}
+#map .cl{animation:mcloud 52s linear infinite}
+#map .cl.two{animation-duration:70s;animation-delay:-34s}
+@keyframes mcloud{from{transform:translateX(-160px)}to{transform:translateX(1620px)}}
+
+/* Cena */
+#scene{position:absolute;left:48px;right:48px;top:306px;height:380px;background:var(--surface);border:4px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:22px 30px;overflow:hidden;transition:top .45s ease,height .45s ease}
+#stage.tall #map{opacity:0;pointer-events:none}
+#stage.tall #scene{top:80px;height:606px}
+.scene{display:none;height:100%;flex-direction:column;justify-content:center;gap:14px}
+.scene.on{display:flex}
+.r{opacity:0;transform:translateY(8px);transition:opacity .35s ease,transform .35s ease}
+.r.on{opacity:1;transform:none}
+.r:not(.on){pointer-events:none}
+.label{font-size:17px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.title{font-size:50px;font-weight:700;line-height:1.08}
+.note{font-size:23px;color:var(--dim);line-height:1.35}
+.note b{color:var(--ok)}
+.src{font-size:14px;color:var(--blue);margin-top:auto}
+
+/* bilhete de embarque */
+.invite{display:grid;grid-template-columns:1fr 520px;gap:36px;align-items:center;height:100%}
+.invite .left{display:flex;flex-direction:column;gap:14px}
+.ticket{background:var(--bg);border:3px dashed var(--accent);border-radius:16px;padding:16px 24px;transform:rotate(1.5deg)}
+.ticket .th{font-size:15px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);border-bottom:2px dashed var(--line);padding-bottom:8px;margin-bottom:10px}
+.ticket dl{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;align-items:baseline}
+.ticket dt{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.ticket dd{font-size:21px;font-weight:700;line-height:1.2}
+
+/* cartões */
+.cards{display:grid;gap:16px;flex:1;min-height:0}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.card code{white-space:normal;overflow-wrap:anywhere}
+.card{background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:14px 18px;display:flex;flex-direction:column;gap:7px;min-height:0}
+.card .k{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ok)}
+.card h2{font-size:23px;font-weight:700;line-height:1.18}
+.card p{font-size:18px;color:var(--dim);line-height:1.32}
+.card ol,.card ul{padding-left:24px;font-size:20px;color:var(--dim);line-height:1.4}
+.card li{margin-bottom:4px}
+.card.case{border-color:var(--no);background:var(--no-soft)}
+.card.case .k{color:var(--no)}
+.card.case p{color:#fff}
+.card.case .foot{color:var(--accent);font-weight:700;font-size:17px}
+.card.tool{border-color:var(--ok)}
+.defs .card h2{font-size:28px;color:var(--accent)}
+.defs .card p{font-size:21px}
+
+/* estação: pergunta à esquerda, cartões à direita */
+.phase{display:grid;grid-template-columns:300px 1fr;gap:22px;height:100%}
+.phase .ask{display:flex;flex-direction:column;justify-content:center;gap:12px;border-right:2px solid var(--line);padding-right:20px}
+.phase .ask .pk{font-size:15px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.phase .ask .q{font-size:32px;font-weight:700;line-height:1.13}
+.phase .ask .pr{font-size:20px;font-weight:700;line-height:1.3;color:var(--ink);background:var(--ok);border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);padding:10px 14px}
+.phase .ask .pr span{display:block;font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:2px}
+.phase .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+
+/* por que importa */
+.whyg{display:grid;grid-template-columns:minmax(0,1fr) 300px minmax(0,1fr);gap:20px;flex:1;min-height:0;align-items:stretch}
+.mult{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:8px;background:var(--no-soft);border:3px solid var(--no);border-radius:14px;padding:16px}
+.mult b{font-size:46px;color:var(--no);line-height:1}
+.mult span{font-size:21px;line-height:1.3}
+
+/* objetivo */
+.goal{background:var(--bg);border:4px solid var(--accent);border-radius:18px;padding:26px 34px}
+.goal p{font-size:37px;font-weight:700;line-height:1.22}
+.goal p.k{font-size:16px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:10px}
+
+/* rota */
+.chips{display:flex;gap:12px;flex-wrap:wrap}
+.chip{font-size:22px;font-weight:700;border:3px solid var(--line);border-radius:999px;padding:8px 18px;background:var(--bg)}
+.chip i{font-style:normal;color:var(--accent);margin-right:8px}
+
+/* exercícios */
+.ex{gap:12px;justify-content:flex-start}
+.ex .q{font-size:28px;font-weight:700;line-height:1.2}
+.ex .hint{font-size:17px;color:var(--dim)}
+.opts{display:flex;flex-direction:column;gap:10px}
+.opt{display:grid;grid-template-columns:44px 1fr;gap:4px 14px;align-items:center;text-align:left;background:var(--bg);color:var(--fg);border:3px solid var(--line);border-radius:14px;padding:10px 16px;cursor:pointer;font-size:21px;line-height:1.3}
+.opt:hover:not(:disabled){border-color:var(--accent)}
+.opt:disabled{cursor:default}
+.opt i{font-style:normal;font-weight:700;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#cfe0ff;color:var(--ink);border:3px solid var(--ink)}
+.opt .why{grid-column:2;display:none;font-size:17px;color:var(--dim);line-height:1.3}
+.done .opt .why{display:block}
+.opt.right{border-color:var(--ok);background:var(--ok-soft)}
+.opt.right i{background:var(--ok)}
+.opt.wrong{border-color:var(--no);background:var(--no-soft)}
+.opt.wrong i{background:var(--no)}
+.opt.faded{opacity:.8}
+.rows{display:flex;flex-direction:column;gap:8px}
+.row{display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;align-items:center;background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:7px 14px}
+.row .t{font-size:21px;font-weight:700}
+.row button{font-size:18px;font-weight:700;color:var(--ink);background:#cfe0ff;border:3px solid var(--ink);border-radius:10px;padding:6px 14px;cursor:pointer}
+.row button:disabled{cursor:default;opacity:.45}
+.row button.sel{opacity:1;background:var(--accent)}
+.row .why{grid-column:1/-1;display:none;font-size:16px;color:var(--dim);line-height:1.3}
+.row.answered .why{display:block}
+.row.right{border-color:var(--ok);background:var(--ok-soft)}
+.row.wrong{border-color:var(--no);background:var(--no-soft)}
+.row .mk{font-weight:700;margin-right:8px}
+.ord{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.ord .rightlist{display:none;flex-direction:column;gap:8px}
+.ord.fin .shuf{display:none}
+.ord.fin .rightlist{display:flex}
+.ord .shuf{display:flex;flex-direction:column;gap:8px}
+.ord .col{display:flex;flex-direction:column;gap:8px}
+.ord .ch{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.oi{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;text-align:left;background:var(--bg);color:var(--fg);border:3px solid var(--line);border-radius:12px;padding:6px 14px;min-height:56px;font-size:18px;line-height:1.28;cursor:pointer}
+.oi:hover:not(:disabled){border-color:var(--accent)}
+.oi:disabled{cursor:default;opacity:.4}
+.oi i{font-style:normal;font-weight:700;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#cfe0ff;color:var(--ink);border:3px solid var(--ink)}
+.slot{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;min-height:56px;border:3px dashed var(--line);border-radius:12px;padding:6px 14px;font-size:18px;line-height:1.28;color:var(--dim)}
+.slot i{font-style:normal;font-weight:700;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--ink);border:3px solid var(--ink)}
+.slot.full{border-style:solid;color:var(--fg);background:var(--bg)}
+.slot.right{border-color:var(--ok);background:var(--ok-soft)}
+.slot.wrong{border-color:var(--no);background:var(--no-soft)}
+.fb{display:none;border-radius:14px;padding:10px 16px;font-size:18px;line-height:1.35;border:3px solid var(--line);background:var(--bg)}
+.fb.show{display:block}
+.fb.good{border-color:var(--ok)} .fb.bad{border-color:var(--no)}
+.fb b{font-size:21px}
+.fb.good b{color:var(--ok)} .fb.bad b{color:var(--no)}
+.exbar{display:flex;gap:14px;align-items:center}
+.exbar .fb{flex:1}
+.redo{font-size:17px;font-weight:700;color:var(--ink);background:#cfe0ff;border:3px solid var(--ink);border-radius:10px;box-shadow:0 3px 0 var(--ink);padding:5px 14px;cursor:pointer;display:none}
+.redo.show{display:inline-block}
+
+/* mochila final */
+.bag{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;flex:1;min-height:0}
+.bag .col{background:var(--bg);border:3px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;transition:all .35s ease}
+.bag .ph{font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.bag .qq{font-size:15px;color:var(--dim);font-style:italic;line-height:1.25}
+.bag h2{font-size:20px;font-weight:700;line-height:1.2}
+.bag p{font-size:16px;color:var(--dim);line-height:1.28}
+.bag.picked .col.pick{border-color:var(--ok);background:var(--ok-soft);box-shadow:0 0 0 4px rgba(110,240,168,.25)}
+.bag.picked .col:not(.pick){opacity:.42}
+.bag .col .three{display:none;font-size:14px;font-weight:700;color:var(--ink);background:var(--ok);border-radius:8px;padding:2px 8px;align-self:flex-start}
+.bag.picked .col.pick .three{display:block}
+.endbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.endbar button{font-size:18px;font-weight:700;color:var(--ink);background:#cfe0ff;border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);padding:7px 16px;cursor:pointer}
+.endbar button.main{background:var(--accent)}
+.endbar span{font-size:17px;color:var(--dim)}
+
+/* Caixa de diálogo */
+#dlg{position:absolute;left:48px;right:48px;top:704px;height:170px;background:#26315a;border:4px solid var(--ink);border-radius:20px;box-shadow:0 6px 0 var(--ink);display:flex;align-items:center;gap:24px;padding:0 360px 0 20px}
+#dlg.grem{background:#4a2530} #dlg.prz{background:#4a3a1c}
+#face{width:126px;height:126px;flex:none;border-radius:50%;border:4px solid var(--ink);background:#9fd8f0;overflow:hidden}
+#dlg.grem #face{background:#ffc2bc} #dlg.prz #face{background:#ffe9a8}
+#face svg{width:100%;height:100%;display:block}
+#face.pop{animation:pop .3s ease}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+#who{font-size:17px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#cfe0ff;margin-bottom:6px}
+#dlg.grem #who{color:var(--no)} #dlg.prz #who{color:var(--accent)}
+#say{font-size:33px;font-weight:700;line-height:1.18;text-wrap:balance}
+#dlg.grem #say,#dlg.prz #say{font-style:italic}
+#say code{font-size:.85em}
+#txt{flex:1;min-width:0}
+#dlg.shake{animation:shake .8s cubic-bezier(.36,.07,.19,.97)}
+@keyframes shake{0%,100%{transform:translate(0,0)}15%{transform:translate(-9px,3px)}30%{transform:translate(10px,-4px)}45%{transform:translate(-8px,2px)}60%{transform:translate(7px,3px)}75%{transform:translate(-4px,-2px)}}
+#dlg.angry{animation:stomp .8s cubic-bezier(.3,.7,.4,1)}
+@keyframes stomp{0%,100%{transform:translateY(0)}15%{transform:translateY(-20px)}30%{transform:translateY(5px)}45%{transform:translateY(-12px)}60%{transform:translateY(3px)}}
+
+/* navegação */
+#nav{position:absolute;right:68px;top:752px;z-index:60;display:flex;flex-direction:column;gap:10px;align-items:stretch}
+#nav.hide{display:none}
+#nav .navrow{display:flex;gap:10px}
+#nav button{font-size:21px;font-weight:700;color:var(--ink);background:var(--accent);border:4px solid var(--ink);border-radius:14px;box-shadow:0 5px 0 var(--ink);padding:9px 18px;cursor:pointer}
+#nav #bprev{background:#cfe0ff}
+#nav button:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+#nav button:disabled{opacity:.35;cursor:default}
+#nav .pos{font-size:14px;color:var(--dim);text-align:center}
+
+/* abertura */
+#open{position:absolute;inset:0;z-index:30;overflow:hidden;background:linear-gradient(#2a64c4 0%,#5aa3e6 50%,#ffd9a0 100%);opacity:0;pointer-events:none;transition:opacity .6s ease}
+#open.on{opacity:1;pointer-events:auto}
+#open .sun{position:absolute;left:1220px;top:170px;width:170px;height:170px;border-radius:50%;background:#ffe27a;border:5px solid var(--ink);box-shadow:0 0 0 26px rgba(255,226,122,.3)}
+#open .hills{position:absolute;left:0;bottom:0;width:1600px;height:420px}
+#open .big{position:absolute;left:0;bottom:118px;width:760px;transform:translateX(-820px)}
+#open.on .big{animation:arrive 5.5s cubic-bezier(.15,.6,.25,1) forwards}
+@keyframes arrive{to{transform:translateX(780px)}}
+#open .cap{position:absolute;left:80px;top:70px;max-width:820px}
+#open .cap .label{color:var(--ink);font-size:19px}
+#open .cap .title{font-size:92px;color:#fff;margin-top:8px;text-shadow:4px 0 var(--ink),-4px 0 var(--ink),0 4px var(--ink),0 -4px var(--ink),3px 3px var(--ink),-3px 3px var(--ink),3px -3px var(--ink),-3px -3px var(--ink),0 9px 0 var(--ink)}
+#open .cap p.sub{font-size:27px;font-weight:700;color:var(--ink);margin-top:20px;line-height:1.3;max-width:760px}
+#open .cta{position:absolute;left:80px;top:420px;font-size:32px;font-weight:700;color:var(--ink);background:var(--accent);border:5px solid var(--ink);border-radius:18px;box-shadow:0 7px 0 var(--ink);padding:14px 30px;cursor:pointer}
+#open .keys{position:absolute;left:80px;top:520px;font-size:19px;font-weight:700;color:var(--ink);background:rgba(255,255,255,.75);border-radius:10px;padding:6px 12px}
+@media (prefers-reduced-motion:reduce){#open.on .big{animation:none;transform:translateX(780px)}#hero,.r,#scene,#map{transition:none}#map .cl,#face.pop,.stat.bump,#dlg.shake,#dlg.angry{animation:none}}
+
+/* celular em pé */
+#rotate{display:none;position:fixed;inset:0;z-index:999;background:#0b1030;color:#fff;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;padding:24px;font-family:var(--f)}
+#rotate svg{width:140px;height:140px}
+#rotate .ph{transform-origin:100px 100px;animation:turn 2.4s ease-in-out infinite}
+@keyframes turn{0%,25%{transform:rotate(0)}55%,85%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+#rotate b{font-size:26px;line-height:1.2}
+#rotate span{font-size:17px;color:var(--dim);max-width:320px;line-height:1.4}
+@media (orientation:portrait) and (max-width:900px){#rotate{display:flex}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<!-- Lia, a maquinista (guia) -->
+<symbol id="c-lia" viewBox="0 0 100 100">
+<path d="M14 104c0-22 16-34 36-34s36 12 36 34z" fill="#3f6fd8" stroke="#0a0e1f" stroke-width="2.6"/>
+<path d="M34 76v28M66 76v28" stroke="#27335f" stroke-width="5"/>
+<path d="M38 69l12 13l12-13z" fill="#e2463b" stroke="#0a0e1f" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M27 58c-5-20 5-33 23-33s28 13 23 33c-2 7-4 11-8 13H35c-4-2-6-6-8-13z" fill="#5a3825" stroke="#0a0e1f" stroke-width="2.6"/>
+<ellipse cx="50" cy="51" rx="18" ry="20" fill="#e9b48a" stroke="#0a0e1f" stroke-width="2.6"/>
+<path d="M28 37c2-18 42-18 44 0z" fill="#e6eeff" stroke="#0a0e1f" stroke-width="2.6"/>
+<path d="M35 26v10M42 23v13M50 22v14M58 23v13M65 26v10" stroke="#3f6fd8" stroke-width="3"/>
+<path d="M22 36h56c3 0 3 6 0 6H22c-3 0-3-6 0-6z" fill="#27335f" stroke="#0a0e1f" stroke-width="2.4"/>
+<ellipse cx="43" cy="52" rx="3" ry="4" fill="#0a0e1f"><animate attributeName="ry" values="4;4;.5;4;4" keyTimes="0;.45;.5;.55;1" dur="5s" repeatCount="indefinite"/></ellipse>
+<ellipse cx="57" cy="52" rx="3" ry="4" fill="#0a0e1f"><animate attributeName="ry" values="4;4;.5;4;4" keyTimes="0;.45;.5;.55;1" dur="5s" repeatCount="indefinite"/></ellipse>
+<circle cx="37" cy="59" r="3.5" fill="#f29a8a" opacity=".7"/><circle cx="63" cy="59" r="3.5" fill="#f29a8a" opacity=".7"/>
+<path d="M43 61q7 6 14 0" fill="none" stroke="#0a0e1f" stroke-width="2.4" stroke-linecap="round"/>
+</symbol>
+<!-- Gremlin dos trilhos (antagonista) -->
+<symbol id="c-grem" viewBox="0 0 100 100">
+<path d="M26 46L4 26l28 7zM74 46l22-20l-28 7z" fill="#5fbf5a" stroke="#0a0e1f" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M18 104c0-20 14-30 32-30s32 10 32 30z" fill="#3c8a3a" stroke="#0a0e1f" stroke-width="2.6"/>
+<ellipse cx="50" cy="50" rx="26" ry="24" fill="#6fd06a" stroke="#0a0e1f" stroke-width="2.6"/>
+<ellipse cx="40" cy="46" rx="7" ry="8" fill="#ffe27a" stroke="#0a0e1f" stroke-width="2.2"/><ellipse cx="60" cy="46" rx="7" ry="8" fill="#ffe27a" stroke="#0a0e1f" stroke-width="2.2"/>
+<rect x="38.8" y="41" width="2.6" height="10" rx="1.2" fill="#0a0e1f"/><rect x="58.8" y="41" width="2.6" height="10" rx="1.2" fill="#0a0e1f"/>
+<path d="M30 35l14 6M70 35l-14 6" stroke="#0a0e1f" stroke-width="3.2" stroke-linecap="round"/>
+<path d="M35 60q15 13 30 0z" fill="#fff" stroke="#0a0e1f" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M42 61l2 5l2-5M50 62l2 6l2-6M57 61l2 5" fill="none" stroke="#0a0e1f" stroke-width="1.5"/>
+<path d="M76 98l14-24" stroke="#c9d1ee" stroke-width="6" stroke-linecap="round"/><path d="M84 70a7 7 0 1 0 12 6" fill="none" stroke="#c9d1ee" stroke-width="4.5" stroke-linecap="round"/>
+</symbol>
+<!-- Prazo (pressão) -->
+<symbol id="c-prz" viewBox="0 0 100 100">
+<path d="M38 84v12M62 84v12" stroke="#0a0e1f" stroke-width="3"/>
+<rect x="16" y="18" width="68" height="68" rx="10" fill="#fff4cc" stroke="#0a0e1f" stroke-width="2.6"/>
+<path d="M16 28a10 10 0 0 1 10-10h48a10 10 0 0 1 10 10v10H16z" fill="#e2463b" stroke="#0a0e1f" stroke-width="2.6"/>
+<rect x="30" y="10" width="8" height="16" rx="4" fill="#e6eeff" stroke="#0a0e1f" stroke-width="2.4"/><rect x="62" y="10" width="8" height="16" rx="4" fill="#e6eeff" stroke="#0a0e1f" stroke-width="2.4"/>
+<text x="50" y="35" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="11" fill="#fff">SEXTA</text>
+<ellipse cx="39" cy="57" rx="5" ry="6" fill="#fff" stroke="#0a0e1f" stroke-width="2"/><ellipse cx="61" cy="57" rx="5" ry="6" fill="#fff" stroke="#0a0e1f" stroke-width="2"/>
+<circle cx="40" cy="58" r="2.6" fill="#0a0e1f"/><circle cx="60" cy="58" r="2.6" fill="#0a0e1f"/>
+<path d="M30 46l14 5M70 46l-14 5" stroke="#0a0e1f" stroke-width="3" stroke-linecap="round"/>
+<path d="M41 75q9-6 18 0" stroke="#0a0e1f" stroke-width="3" fill="none" stroke-linecap="round"/>
+</symbol>
+<!-- trem de carga: dois vagões e a locomotiva -->
+<symbol id="c-train" viewBox="0 0 320 130">
+<g>
+<circle cx="292" cy="14" r="9" fill="#e6eeff" opacity=".9"><animate attributeName="cy" values="30;2" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".9;0" dur="1.6s" repeatCount="indefinite"/><animate attributeName="r" values="6;13" dur="1.6s" repeatCount="indefinite"/></circle>
+<circle cx="292" cy="14" r="9" fill="#e6eeff" opacity=".9"><animate attributeName="cy" values="30;2" dur="1.6s" begin="-.8s" repeatCount="indefinite"/><animate attributeName="opacity" values=".9;0" dur="1.6s" begin="-.8s" repeatCount="indefinite"/><animate attributeName="r" values="6;13" dur="1.6s" begin="-.8s" repeatCount="indefinite"/></circle>
+</g>
+<path d="M96 88h10M194 88h10" stroke="#0a0e1f" stroke-width="5"/>
+<rect x="6" y="46" width="90" height="50" rx="6" fill="#e2673b" stroke="#0a0e1f" stroke-width="4"/>
+<rect x="16" y="56" width="30" height="24" rx="3" fill="#ffd84d" stroke="#0a0e1f" stroke-width="3"/><rect x="54" y="56" width="30" height="24" rx="3" fill="#ffd84d" stroke="#0a0e1f" stroke-width="3"/>
+<rect x="104" y="46" width="90" height="50" rx="6" fill="#3f6fd8" stroke="#0a0e1f" stroke-width="4"/>
+<rect x="114" y="56" width="30" height="24" rx="3" fill="#6ef0a8" stroke="#0a0e1f" stroke-width="3"/><rect x="152" y="56" width="30" height="24" rx="3" fill="#6ef0a8" stroke="#0a0e1f" stroke-width="3"/>
+<rect x="204" y="26" width="50" height="70" rx="6" fill="#ffd84d" stroke="#0a0e1f" stroke-width="4"/>
+<rect x="198" y="18" width="62" height="12" rx="4" fill="#27335f" stroke="#0a0e1f" stroke-width="4"/>
+<rect x="214" y="38" width="30" height="22" rx="3" fill="#9fd8f0" stroke="#0a0e1f" stroke-width="3"/>
+<rect x="250" y="50" width="58" height="46" rx="10" fill="#2f9e68" stroke="#0a0e1f" stroke-width="4"/>
+<rect x="284" y="28" width="16" height="24" rx="2" fill="#27335f" stroke="#0a0e1f" stroke-width="4"/>
+<circle cx="312" cy="66" r="7" fill="#ffe27a" stroke="#0a0e1f" stroke-width="3"/>
+<path d="M300 96l18 14h-26z" fill="#e2463b" stroke="#0a0e1f" stroke-width="3" stroke-linejoin="round"/>
+<g fill="#27335f" stroke="#0a0e1f" stroke-width="4"><circle cx="28" cy="106" r="12"/><circle cx="74" cy="106" r="12"/><circle cx="126" cy="106" r="12"/><circle cx="172" cy="106" r="12"/><circle cx="224" cy="104" r="14"/><circle cx="268" cy="106" r="12"/></g>
+<g fill="#c9d1ee"><circle cx="28" cy="106" r="4"/><circle cx="74" cy="106" r="4"/><circle cx="126" cy="106" r="4"/><circle cx="172" cy="106" r="4"/><circle cx="224" cy="104" r="5"/><circle cx="268" cy="106" r="4"/></g>
+</symbol>
+<!-- banco de dados (origem e destino) -->
+<symbol id="c-db" viewBox="0 0 60 60">
+<path d="M8 12v36c0 6 44 6 44 0V12" fill="#e6eeff" stroke="#0a0e1f" stroke-width="3.5"/>
+<ellipse cx="30" cy="12" rx="22" ry="7" fill="#fff" stroke="#0a0e1f" stroke-width="3.5"/>
+<path d="M8 24c0 6 44 6 44 0M8 36c0 6 44 6 44 0" fill="none" stroke="#0a0e1f" stroke-width="3"/>
+</symbol>
+</defs></svg>
+
+<div id="rotate" role="status"><svg viewBox="0 0 200 200" aria-hidden="true"><g class="ph"><rect x="62" y="24" width="76" height="152" rx="14" fill="#ffd84d" stroke="#0a0e1f" stroke-width="7"/><rect x="72" y="40" width="56" height="110" rx="4" fill="#1d3f86"/></g></svg><b>Gire o celular para jogar deitado</b><span>O jogo "Os trilhos do Meltano" foi feito para a tela na horizontal.</span></div>
+
+<div id="stage">
+
+  <div id="hud">
+    <span class="mission"><b>Os trilhos do Meltano</b><small>Autoestudo do ponto 02 · Meltano</small></span>
+    <span class="sp"></span>
+    <span id="hst">Antes de partir</span>
+    <button id="snd" type="button" title="A tecla M liga ou desliga o som">♪ Som: toque para ligar</button>
+    <span class="stat" id="bagstat">Na mochila: <b id="h-bag">0</b> de 6</span>
+    <span class="stat okst" id="okstat">Exercícios certos: <b id="h-ok">0</b> de 6</span>
+  </div>
+
+  <div id="map">
+    <svg viewBox="0 0 1504 214" preserveAspectRatio="none" role="img" aria-label="Mapa da ferrovia: do banco multilojas da VendaJá, passando pelas estações Projeto, Plugins, Ambientes, Seleção, meltano run e Estado, até o banco de análise">
+      <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3f86"/><stop offset="1" stop-color="#3f77c9"/></linearGradient></defs>
+      <rect width="1504" height="214" fill="url(#sky)"/>
+      <g class="cl"><path d="M40 40c0-12 22-14 28-6c6-10 28-8 28 4c10 0 12 14 0 14H44c-10 0-12-12-4-12z" fill="#fff" opacity=".35"/></g>
+      <g class="cl two"><path d="M40 70c0-10 18-12 24-5c5-8 24-6 24 4c8 0 10 12 0 12H44c-8 0-10-11-4-11z" fill="#fff" opacity=".3"/></g>
+      <path d="M0 150 L120 96 L230 140 L360 80 L500 136 L640 88 L780 140 L930 84 L1080 140 L1220 92 L1360 138 L1504 100 V214 H0z" fill="#27508f" opacity=".7"/>
+      <path d="M0 214 V168 C200 150 400 182 600 166 C800 150 1000 184 1200 166 C1350 154 1450 170 1504 162 V214z" fill="#2c6b4a"/>
+      <path id="sleepers" d="" fill="none" stroke="#7a5a3a" stroke-width="20" stroke-dasharray="5 11"/>
+      <path id="rails" d="" fill="none" stroke="#e6eeff" stroke-width="12" stroke-linecap="round"/>
+      <path id="railgap" d="" fill="none" stroke="#4b3a2a" stroke-width="6" stroke-linecap="round"/>
+      <g id="nodes"></g>
+      <g id="hero"><use href="#c-train" x="-85" y="-69" width="170" height="69"/></g>
+    </svg>
+  </div>
+
+  <div id="scene">
+
+    <!-- bilhete de embarque -->
+    <div class="scene" id="s-intro"><div class="invite">
+      <div class="left">
+        <p class="label">Você está convidado a embarcar</p>
+        <p class="title">Os trilhos do Meltano</p>
+        <p class="note">Leve os pedidos, os pagamentos e as lojas da VendaJá do <b>banco multilojas</b> até o <b>banco de análise</b>, montando um projeto Meltano estação por estação.</p>
+      </div>
+      <div class="ticket">
+        <p class="th">Bilhete de embarque</p>
+        <dl>
+          <dt>Passageiro</dt><dd>Alan, estudando sozinho</dd>
+          <dt>Guia</dt><dd>Lia, a maquinista</dd>
+          <dt>Rota</dt><dd>6 estações, do projeto ao estado</dd>
+          <dt>Destino</dt><dd>Banco de análise da VendaJá</dd>
+          <dt>Tesouro</dt><dd>Explicar o Meltano e aplicá-lo na VendaJá</dd>
+        </dl>
+      </div>
+    </div></div>
+
+    <!-- definições -->
+    <div class="scene" id="s-defs">
+      <p class="label">Antes de partir · as definições de que a rota depende</p>
+      <div class="cards g2 defs">
+        <div class="card r" data-r="1"><h2>Singer</h2><p>O protocolo do ponto 01: um <b>tap</b> (extrator) emite mensagens <code>SCHEMA</code>, <code>RECORD</code> e <code>STATE</code>, e um <b>target</b> (carregador) as grava. O Meltano não troca esse protocolo: ele o orquestra.</p><p class="src">Fonte no guia: §1 e §5, erro 1</p></div>
+        <div class="card r" data-r="2"><h2>Meltano</h2><p>Motor de integração de dados de código aberto, de ELT (Extract, Load, Transform: extrair, carregar e só depois transformar). O pipeline vira um projeto de arquivos de texto, taps e targets viram plugins, e o <code>meltano run</code> liga tudo e guarda o estado.</p><p class="src">Fonte no guia: "Em uma frase" e §1</p></div>
+        <div class="card r" data-r="3"><h2>Estado incremental</h2><p>O marcador (bookmark) de até onde a última execução chegou, para que a próxima, com o mesmo State ID, "continue exatamente de onde a anterior parou" em vez de copiar tudo de novo.</p><p class="src">Fonte no guia: §1 e §3</p></div>
+        <div class="card case r" data-r="4"><p class="k">A carga desta viagem</p><h2>VendaJá</h2><p>Plataforma fictícia de lojas virtuais com vários lojistas num banco só (multi-inquilino). O pipeline copia pedidos, pagamentos e lojas do banco multilojas para o banco de análise; roda num cluster e é entregue por GitOps.</p><p class="src">Caso do laboratório</p></div>
+      </div>
+    </div>
+
+    <!-- por que importa -->
+    <div class="scene" id="s-why">
+      <p class="label">Por que isso importa</p>
+      <p class="title" style="font-size:40px">O jeito manual não escala; o Meltano assume o trabalho repetido</p>
+      <div class="whyg">
+        <div class="card r" data-r="1"><p class="k" style="color:var(--no)">O jeito manual do ponto 01 (Singer puro)</p>
+          <ol><li>criar um ambiente virtual por tap e por target</li><li>escrever o <code>config.json</code></li><li>rodar <code>--discover</code> e marcar <code>selected</code> no catálogo à mão</li><li>montar o pipe <code>tap | target</code></li><li>guardar o estado com <code>&gt;&gt; state.json; tail -1</code></li></ol>
+          <p class="src">Fonte no guia: §1</p></div>
+        <div class="mult r" data-r="2"><b>× 10</b><span>pipelines</span><b>× 3</b><span>ambientes: desenvolvimento, homologação e produção</span><span style="color:var(--no);font-weight:700">= trabalho manual e frágil</span></div>
+        <div class="card tool r" data-r="3"><p class="k">O que o Meltano assume</p>
+          <ul><li>gerencia a configuração dos taps e targets</li><li>facilita escolher quais streams e propriedades extrair</li><li>mantém o estado incremental por State ID</li><li>trata o pipeline como software: Git, revisão de código e CI/CD (integração e entrega contínuas)</li></ul>
+          <p class="src">Fonte no guia: §1</p></div>
+      </div>
+    </div>
+
+    <!-- objetivo -->
+    <div class="scene" id="s-goal">
+      <div class="goal"><p class="k">O objetivo desta viagem, em uma frase</p>
+        <p>Ao chegar, você explica como o Meltano transforma taps e targets Singer num projeto versionado que o <code>meltano run</code> executa guardando o estado sozinho, e monta isso para a VendaJá.</p></div>
+    </div>
+
+    <!-- rota -->
+    <div class="scene" id="s-route">
+      <p class="label">A rota</p>
+      <p class="title" style="font-size:42px">Seis estações, na ordem em que um projeto Meltano nasce e roda</p>
+      <div class="chips r" data-r="1"><span class="chip"><i>1</i>Projeto</span><span class="chip"><i>2</i>Plugins</span><span class="chip"><i>3</i>Ambientes</span><span class="chip"><i>4</i>Seleção da carga</span><span class="chip"><i>5</i>Partida: <code>meltano run</code></span><span class="chip"><i>6</i>Estado</span></div>
+      <p class="note r" data-r="2">Em cada estação: <b>a pergunta da Lia</b>, <b>um princípio</b>, <b>uma ferramenta para a mochila</b>, <b>a VendaJá</b> e <b>um exercício</b> com o porquê de cada resposta.</p>
+    </div>
+
+    <!-- estação 1 -->
+    <div class="scene" id="s-st1"><div class="phase">
+      <div class="ask"><p class="pk">Estação 1 de 6 · Projeto</p><p class="q">Onde mora o pipeline?</p><p class="pr r" data-r="1"><span>Princípio</span>Pipeline é projeto de software: arquivos de texto no Git.</p></div>
+      <div class="cards">
+        <div class="card tool r" data-r="1"><p class="k">Para a mochila</p><h2><code>meltano.yml</code>, o arquivo do projeto</h2><p><code>meltano init</code> cria o projeto. O <code>meltano.yml</code> é a única fonte de verdade dos pipelines: <code>plugins</code>, <code>environments</code>, <code>jobs</code> e <code>schedules</code> (agendamentos).</p><p class="src">Fonte no guia: §2, Projeto e meltano.yml</p></div>
+        <div class="card r" data-r="1"><p class="k" style="color:var(--blue)">Como o projeto se divide</p><p><b>No Git:</b> o <code>meltano.yml</code> e os lock files em <code>plugins/</code> (estação 2).</p><p><b>Fora do Git:</b> o <code>.env</code>, com segredos, e a pasta <code>.meltano/</code>, com o banco de sistema <code>meltano.db</code>, os logs e um ambiente virtual Python (venv) por plugin.</p><p class="src">Fonte no guia: §2 .env e .meltano; §5, erro 9</p></div>
+        <div class="card case r" data-r="2"><p class="k">Na VendaJá</p><h2>Projeto <code>vendaja-analise</code></h2><p><code>meltano init vendaja-analise</code> cria a pasta que vai para o repositório Git. A senha do banco multilojas fica no <code>.env</code>, que o <code>.gitignore</code> já exclui.</p><p class="foot">É esse repositório que o GitOps entrega ao cluster (ponto 05).</p><p class="src">Fonte no guia: §2 .env; §6, ponto 05</p></div>
+      </div>
+    </div></div>
+
+    <!-- estação 2 -->
+    <div class="scene" id="s-st2"><div class="phase">
+      <div class="ask"><p class="pk">Estação 2 de 6 · Plugins</p><p class="q">Quem extrai e quem carrega a carga?</p><p class="pr r" data-r="1"><span>Princípio</span>Use o conector pronto e trave a definição dele.</p></div>
+      <div class="cards">
+        <div class="card tool r" data-r="1"><p class="k">Para a mochila</p><h2><code>meltano add</code> e o lock file</h2><p>Busca a definição no Meltano Hub, grava no <code>meltano.yml</code>, cria <code>plugins/&lt;tipo&gt;/&lt;nome&gt;--&lt;variante&gt;.lock</code> e instala o pacote pip num venv só dele, em <code>.meltano/</code>.</p><p class="src">Fonte no guia: §2 Lock file; §3, passo 1</p></div>
+        <div class="card r" data-r="1"><p class="k" style="color:var(--blue)">Os tipos de plugin</p><p><b>Extractors</b> são taps Singer; <b>loaders</b> são targets Singer; <b>mappers</b> mexem nos dados entre os dois; <b>utilities</b> são o resto (dbt para transformar, Airflow para orquestrar). Cada plugin do Hub tem uma variante padrão.</p><p class="src">Fonte no guia: §2 Plugin e Variante</p></div>
+        <div class="card case r" data-r="2"><p class="k">Na VendaJá</p><h2>Um extrator e um carregador</h2><p><code>meltano add tap-postgres</code> lê o banco multilojas; <code>meltano add target-postgres</code> grava no de análise. Os lock files vão para o Git.</p><p class="foot">Meltano 4: <code>meltano add extractor</code> saiu.</p><p class="src">Fonte no guia: §4, passo 3</p></div>
+      </div>
+    </div></div>
+
+    <!-- estação 3 -->
+    <div class="scene" id="s-st3"><div class="phase">
+      <div class="ask"><p class="pk">Estação 3 de 6 · Ambientes</p><p class="q">Como o mesmo pipeline roda em desenvolvimento e em produção?</p><p class="pr r" data-r="1"><span>Princípio</span>Um projeto, várias camadas de configuração.</p></div>
+      <div class="cards">
+        <div class="card tool r" data-r="1"><p class="k">Para a mochila</p><h2><code>environments</code>: dev, staging e prod</h2><p>O <code>meltano init</code> já cria os três (staging é homologação), com <code>default_environment: dev</code>. Cada ambiente sobrescreve <code>config</code> e <code>select</code> dos plugins e define variáveis em <code>env</code>.</p><p class="src">Fonte no guia: §2 Environments</p></div>
+        <div class="card r" data-r="1"><p class="k" style="color:var(--blue)">De onde vem cada valor</p><p>O <code>meltano run</code> procura nesta ordem: variável de ambiente do processo, <code>.env</code>, banco de sistema, <code>meltano.yml</code> e, por fim, o valor padrão. <code>meltano config set &lt;plugin&gt; &lt;nome&gt; &lt;valor&gt;</code> decide sozinho se grava no <code>meltano.yml</code> ou no <code>.env</code>.</p><p class="src">Fonte no guia: §3, passo 2; §2 .env; §4, passo 4</p></div>
+        <div class="card case r" data-r="2"><p class="k">Na VendaJá</p><h2>Cópia em dev, banco real em prod</h2><p>Em <code>dev</code>, o tap lê uma cópia do banco multilojas; em <code>prod</code>, o banco real. No cluster, a senha chega como variável de ambiente do processo, que vence o <code>.env</code>.</p><p class="foot">Um só <code>meltano.yml</code> para os três.</p><p class="src">Fonte no guia: §2 Environments; §3, passo 2</p></div>
+      </div>
+    </div></div>
+
+    <!-- estação 4 -->
+    <div class="scene" id="s-st4"><div class="phase">
+      <div class="ask"><p class="pk">Estação 4 de 6 · Seleção da carga</p><p class="q">O que entra no vagão, e como cada tabela é lida?</p><p class="pr r" data-r="1"><span>Princípio</span>Leve só o que a análise precisa.</p></div>
+      <div class="cards">
+        <div class="card tool r" data-r="1"><p class="k">Para a mochila</p><h2><code>select</code> e <code>metadata</code></h2><p><code>select</code> escolhe streams e propriedades, com curingas e <code>!</code> para excluir; sem regra, vale <code>*.*</code> (tudo). A exclusão vence a inclusão. Com isso, o Meltano roda a descoberta e gera o catálogo Singer por você.</p><p class="src">Fonte no guia: §2 Extras; §3, passo 3; §5, erro 7</p></div>
+        <div class="card r" data-r="2"><p class="k" style="color:var(--blue)">Método de replicação, na metadata</p><p><code>LOG_BASED</code>: lê o log do banco; pega inclusões, alterações e exclusões (nem todo banco suporta). <code>INCREMENTAL</code>: usa uma coluna como <code>updated_at</code>; não vê exclusões. <code>FULL_TABLE</code>: extrai tudo em toda execução.</p><p class="src">Fonte no guia: §3, métodos de replicação</p></div>
+        <div class="card case r" data-r="3"><p class="k">Na VendaJá</p><h2>Pedidos, pagamentos e lojas</h2><p><code>select</code>: <code>pedidos.*</code>, <code>pagamentos.*</code>, <code>lojas.*</code> e <code>!pedidos.email_comprador</code>. Para mascarar o e-mail em vez de cortar, um mapper entre o tap e o target.</p><p class="foot">Nomes de stream ilustrativos.</p><p class="src">Fonte no guia: §2 Extras e Mappers</p></div>
+      </div>
+    </div></div>
+
+    <!-- estação 5 -->
+    <div class="scene" id="s-st5"><div class="phase">
+      <div class="ask"><p class="pk">Estação 5 de 6 · Partida</p><p class="q">O que acontece quando o trem parte?</p><p class="pr r" data-r="1"><span>Princípio</span>Um comando liga tudo, da esquerda para a direita.</p></div>
+      <div class="cards">
+        <div class="card tool r" data-r="1"><p class="k">Para a mochila</p><h2><code>meltano run</code></h2><p>Roda blocos em série, da esquerda para a direita; uma falha em qualquer bloco aborta a execução inteira. Pares extrator e carregador são ligados sozinhos; mappers e comandos de utilitários entram no meio.</p><p class="src">Fonte no guia: §2 meltano run</p></div>
+        <div class="card r" data-r="1"><p class="k" style="color:var(--blue)">Para ver por baixo</p><p><code>meltano invoke tap-x</code> roda só o tap e mostra as mensagens Singer cruas: o primeiro passo quando um pipeline falha. <code>meltano run --dry-run</code> só valida e explica o que rodaria.</p><p class="src">Fonte no guia: §4, passos 5 e 6; §5, erro 1</p></div>
+        <div class="card case r" data-r="2"><p class="k">Na VendaJá</p><h2 style="font-size:19px"><code>meltano --environment=prod run tap-postgres target-postgres</code></h2><p>É o comando que o cluster agenda (ponto 04). Se qualquer bloco falhar, a execução inteira é abortada.</p><p class="src">Fonte no guia: §2 meltano run; §4, passo 6; §6, ponto 04</p></div>
+      </div>
+    </div></div>
+
+    <!-- estação 6 -->
+    <div class="scene" id="s-st6"><div class="phase">
+      <div class="ask"><p class="pk">Estação 6 de 6 · Estado</p><p class="q">Como o trem sabe onde parou?</p><p class="pr r" data-r="1"><span>Princípio</span>O estado tem nome e endereço, fora do contêiner.</p></div>
+      <div class="cards">
+        <div class="card tool r" data-r="1"><p class="k">Para a mochila</p><h2>State ID e state backend</h2><p>State ID: <code>&lt;ambiente&gt;:&lt;tap&gt;-to-&lt;target&gt;</code>; mappers não entram. O backend padrão é <code>systemdb</code>, um SQLite em <code>.meltano/</code>; há também <code>file://</code>, <code>s3://</code>, <code>azure://</code> e <code>gs://</code>, em <code>state_backend.uri</code>.</p><p class="src">Fonte no guia: §2 State ID e state backend</p></div>
+        <div class="card r" data-r="2"><p class="k" style="color:var(--blue)">Quando algo dá errado</p><p>Caiu no meio: estados parciais são mesclados ao último completo. Recomeçar do zero: <code>--full-refresh</code> ou <code>meltano state clear</code>. Mudar <code>start_date</code> para trás não traz histórico: o bookmark vence. Um lock por State ID barra duas execuções juntas.</p><p class="src">Fonte no guia: §3, passo 4 e tabela; §5, erro 2</p></div>
+        <div class="card case r" data-r="3"><p class="k">Na VendaJá</p><h2 style="font-size:20px"><code>prod:tap-postgres-to-target-postgres</code> no S3</h2><p>No pod, <code>.meltano/</code> é efêmero: o estado vai para um backend Amazon S3 (instale <code>meltano[s3]</code>), e o lock evita que dois pods rodem o mesmo pipeline.</p><p class="src">Fonte no guia: §5, erro 5; §6, ponto 04</p></div>
+      </div>
+    </div></div>
+
+    <!-- exercícios: o conteúdo é montado pelo script a partir de EX -->
+    <div class="scene ex" id="s-e1" data-ex="e1"></div>
+    <div class="scene ex" id="s-e2" data-ex="e2"></div>
+    <div class="scene ex" id="s-e3" data-ex="e3"></div>
+    <div class="scene ex" id="s-e4" data-ex="e4"></div>
+    <div class="scene ex" id="s-e5" data-ex="e5"></div>
+    <div class="scene ex" id="s-e6" data-ex="e6"></div>
+
+    <!-- destino: a mochila completa -->
+    <div class="scene" id="s-end">
+      <p class="label">Destino: banco de análise da VendaJá · a mochila completa · <span id="endscore" style="color:var(--ok)"></span></p>
+      <div class="bag" id="bag">
+        <div class="col pick"><p class="ph">Estação 1 · Projeto</p><p class="qq">Onde mora o pipeline?</p><h2><code>meltano.yml</code> no Git</h2><p>Segredo no <code>.env</code>; <code>.meltano/</code> fora do Git.</p><span class="three">Comece por aqui</span></div>
+        <div class="col"><p class="ph">Estação 2 · Plugins</p><p class="qq">Quem extrai e quem carrega?</p><h2><code>meltano add</code> e lock file</h2><p>Tap e target Singer com a definição travada.</p></div>
+        <div class="col"><p class="ph">Estação 3 · Ambientes</p><p class="qq">Como rodar em dev e em prod?</p><h2><code>environments</code></h2><p>dev, staging e prod num projeto só.</p></div>
+        <div class="col"><p class="ph">Estação 4 · Seleção</p><p class="qq">O que entra no vagão?</p><h2><code>select</code> e <code>metadata</code></h2><p>Só o que a análise precisa; método por tabela.</p></div>
+        <div class="col pick"><p class="ph">Estação 5 · Partida</p><p class="qq">O que acontece na partida?</p><h2><code>meltano run</code></h2><p>Por ambiente; <code>invoke</code> mostra o Singer cru.</p><span class="three">Comece por aqui</span></div>
+        <div class="col pick"><p class="ph">Estação 6 · Estado</p><p class="qq">Como saber onde parou?</p><h2>State ID e backend remoto</h2><p>S3 no cluster, nunca só no contêiner.</p><span class="three">Comece por aqui</span></div>
+      </div>
+      <div class="endbar r" data-r="1"><button type="button" class="main" id="restart">Recomeçar a viagem do início</button><button type="button" id="wipe">Apagar minhas respostas dos exercícios</button><span>Para revisar: as cinco perguntas da seção 7 do guia do ponto 02.</span></div>
+    </div>
+
+  </div>
+
+  <div id="dlg" class="lia">
+    <div id="face"><svg viewBox="0 0 100 100" aria-hidden="true"><use id="faceuse" href="#c-lia"/></svg></div>
+    <div id="txt"><p id="who">Lia, a maquinista</p><p id="say" aria-live="polite"></p></div>
+  </div>
+
+  <div id="nav">
+    <div class="navrow"><button id="bprev" type="button" aria-label="Fala anterior">◀ Anterior</button><button id="bnext" type="button" aria-label="Próxima fala">Próximo ▶</button></div>
+    <p class="pos" id="pos"></p>
+  </div>
+
+  <!-- abertura -->
+  <div id="open">
+    <div class="sun"></div>
+    <svg class="hills" viewBox="0 0 1600 420" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 220C200 120 360 180 520 140S860 60 1040 150S1400 110 1600 170V420H0z" fill="#3f9a5c" stroke="#0a0e1f" stroke-width="5"/>
+      <path d="M0 300C300 260 600 290 900 270S1400 250 1600 280V420H0z" fill="#2c7a48"/>
+      <rect x="0" y="330" width="1600" height="26" fill="#7a5a3a"/>
+      <path d="M0 336H1600M0 350H1600" stroke="#e6eeff" stroke-width="6"/>
+      <path d="M0 343H1600" stroke="#4b3a2a" stroke-width="4" stroke-dasharray="10 22"/>
+    </svg>
+    <div class="big"><svg viewBox="0 0 320 130" aria-hidden="true"><use href="#c-train"/></svg></div>
+    <div class="cap">
+      <p class="label">Jogo de autoestudo · ponto 02 · Meltano</p>
+      <p class="title">Os trilhos do Meltano</p>
+      <p class="sub">Leve os pedidos da VendaJá do banco multilojas ao banco de análise, uma estação por vez.</p>
+    </div>
+    <button class="cta" type="button" id="cta">▶ Iniciar a viagem</button>
+    <p class="keys">Setas ou botões para andar · M liga ou desliga o som · o progresso fica salvo neste navegador</p>
+  </div>
+
+</div>
+
+<script>
+/* Ajusta o palco 1600x900 à tela assim que ele existe. */
+(function(){var s=document.getElementById('stage');
+ function f(){var k=Math.min(innerWidth/1600,innerHeight/900);s.style.transform='scale('+k+') translate(-50%,-50%)'}
+ f();addEventListener('resize',f);addEventListener('orientationchange',function(){setTimeout(f,250)});
+ if(window.visualViewport)visualViewport.addEventListener('resize',f);})();
+</script>
+<script>
+(function(){
+  'use strict';
+  var KEY='lab-data-platform:02-meltano:jogo:v1';
+  var NAMES={lia:'Lia, a maquinista · guia',grem:'Gremlin dos trilhos · a falha real',prz:'Prazo · o relatório é sexta'};
+  // Posição de cada parada no mapa: 0 = origem (banco multilojas), 1 a 6 = estações, 7 = destino (banco de análise).
+  var POS=[[95,140],[285,108],[475,142],[665,108],[855,142],[1045,108],[1235,142],[1410,112]];
+  var PLACES=['Banco multilojas','Projeto','Plugins','Ambientes','Seleção','meltano run','Estado','Banco de análise'];
+  var HST=['Antes de partir, na origem','Estação 1 de 6 · Projeto','Estação 2 de 6 · Plugins','Estação 3 de 6 · Ambientes e configuração','Estação 4 de 6 · Seleção da carga','Estação 5 de 6 · Partida: meltano run','Estação 6 de 6 · Estado','Destino · banco de análise'];
+  var TALL={defs:1,why:1,e1:1,e2:1,e3:1,e4:1,e5:1,e6:1};
+
+  // Roteiro: st = parada do trem, scene/rev = cena e quantos itens revelar, bag = itens na mochila,
+  // pick = destaca as três primeiras, open = abertura. Fonte de cada fala no roteiro.md.
+  var B=[
+    {open:1,st:0,scene:'intro',who:'lia',text:'Trem de carga na plataforma. Embarque!'},
+    {scene:'intro',who:'lia',text:'Seu bilhete: seis estações até o banco de análise da VendaJá.'},
+    {scene:'defs',rev:1,who:'lia',text:'Antes de partir: o que é o Singer?'},
+    {rev:2,who:'lia',text:'E o que é o Meltano?'},
+    {rev:3,who:'lia',text:'E o estado incremental?'},
+    {rev:4,who:'lia',text:'E a carga desta viagem: a VendaJá.'},
+    {scene:'why',rev:1,who:'lia',text:'Por que importa: lembra o jeito manual do ponto 01?'},
+    {rev:2,who:'lia',text:'Agora multiplique: dez pipelines em três ambientes.'},
+    {who:'prz',text:'O relatório de vendas é sexta. Não dá para rodar o script de sempre?'},
+    {rev:3,who:'lia',text:'O script de sempre é esse trabalho manual. O Meltano assume a configuração, a seleção e o estado.'},
+    {scene:'goal',who:'lia',text:'O objetivo desta viagem, em uma frase.'},
+    {scene:'route',rev:1,who:'lia',text:'A rota segue a ordem em que um projeto Meltano nasce e roda.'},
+    {rev:2,who:'lia',text:'Em cada estação: pergunta, princípio, ferramenta, VendaJá e um exercício.'},
+
+    {st:1,scene:'st1',rev:0,who:'lia',text:'Estação 1: onde mora o pipeline?'},
+    {rev:1,bag:1,who:'lia',text:'Princípio: pipeline é projeto de software, em arquivos de texto.'},
+    {rev:2,who:'lia',text:'Na VendaJá: o projeto <code>vendaja-analise</code> vai para o Git.'},
+    {who:'grem',text:'Eu torço para alguém commitar o <code>.env</code>: a senha do banco multilojas vai junto para o Git.'},
+    {scene:'e1',who:'lia',text:'Exercício da estação 1: o que vai para o Git? Classifique os quatro itens.'},
+
+    {st:2,scene:'st2',rev:0,who:'lia',text:'Estação 2: quem extrai e quem carrega a carga?'},
+    {rev:1,bag:2,who:'lia',text:'Princípio: use o conector pronto e trave a definição dele.'},
+    {rev:2,who:'lia',text:'Na VendaJá: <code>tap-postgres</code> lê o banco multilojas, <code>target-postgres</code> grava no de análise.'},
+    {who:'prz',text:'Para que plugin? O script Singer do ponto 01 já roda.'},
+    {who:'lia',text:'O extrator continua sendo um tap Singer. O Meltano assume o venv, a configuração, o catálogo e o estado.'},
+    {scene:'e2',who:'lia',text:'Exercício da estação 2: o que é, afinal, um extractor?'},
+
+    {st:3,scene:'st3',rev:0,who:'lia',text:'Estação 3: como o mesmo pipeline roda em desenvolvimento e em produção?'},
+    {rev:1,bag:3,who:'lia',text:'Princípio: um projeto, várias camadas de configuração.'},
+    {rev:2,who:'lia',text:'Na VendaJá: cópia do banco em dev, banco real em prod, senha vinda do cluster.'},
+    {scene:'e3',who:'lia',text:'Exercício da estação 3: rodar o pipeline da VendaJá contra produção.'},
+
+    {st:4,scene:'st4',rev:0,who:'lia',text:'Estação 4: o que entra no vagão, e como cada tabela é lida?'},
+    {rev:1,bag:4,who:'lia',text:'Princípio: leve só o que a análise precisa.'},
+    {rev:2,who:'lia',text:'E o método de replicação diz como cada tabela é lida.'},
+    {rev:3,who:'lia',text:'Na VendaJá: pedidos, pagamentos e lojas, sem o e-mail do comprador.'},
+    {who:'grem',text:'Eu deixei um <code>catalog</code> pronto no projeto. Suas regras de <code>select</code> nem foram aplicadas.'},
+    {who:'lia',text:'Com catálogo pronto, a descoberta é pulada: só <code>--select</code> e <code>--exclude</code> do <code>run</code> ainda valem.'},
+    {scene:'e4',who:'lia',text:'Exercício da estação 4: o pedido apagado no banco multilojas.'},
+
+    {st:5,scene:'st5',rev:0,who:'lia',text:'Estação 5: o que acontece quando o trem parte?'},
+    {rev:1,bag:5,who:'lia',text:'Princípio: um comando liga tudo, da esquerda para a direita.'},
+    {rev:2,who:'lia',text:'Na VendaJá: o cluster roda o pipeline no ambiente prod.'},
+    {who:'grem',text:'Rodei duas vezes e os 3 clientes viraram 6 linhas. Na VendaJá, seriam pedidos em dobro no relatório.'},
+    {who:'prz',text:'Então copia a tabela inteira toda noite e pronto.'},
+    {who:'lia',text:'Tabela inteira com um target que só acrescenta linhas é a duplicata do Gremlin. Ler só o que mudou exige estado.'},
+    {scene:'e5',who:'lia',text:'Exercício da estação 5: ponha em ordem o que um <code>meltano run</code> faz.'},
+
+    {st:6,scene:'st6',rev:0,who:'lia',text:'Estação 6: como o trem sabe onde parou?'},
+    {rev:1,bag:6,who:'lia',text:'Princípio: o estado tem nome e endereço, fora do contêiner.'},
+    {rev:2,who:'lia',text:'Quando algo dá errado: mescla dos parciais, <code>--full-refresh</code> e lock.'},
+    {rev:3,who:'lia',text:'Na VendaJá: o estado de prod vai para o S3, não para o pod.'},
+    {who:'grem',text:'O contêiner morreu e levou o <code>meltano.db</code>. O estado foi junto.'},
+    {scene:'e6',who:'lia',text:'Exercício da estação 6: alguém renomeou o ambiente.'},
+
+    {st:7,scene:'end',rev:0,who:'lia',text:'Chegamos ao banco de análise da VendaJá, o modelo de leitura do ponto 06. A mochila está completa.'},
+    {who:'prz',text:'Seis ferramentas até sexta? O relatório não espera.'},
+    {pick:1,who:'lia',text:'Comece por três: projeto no Git, <code>meltano run</code> por ambiente e estado fora do contêiner.'},
+    {pick:1,rev:1,who:'lia',text:'Agora explique em voz alta, sem olhar: o que acontece num <code>meltano run</code>?'}
+  ];
+
+  // Exercícios: um por estação. O porquê de cada resposta cita a seção do guia (README do ponto 02).
+  var EX={
+    e1:{n:1,kind:'class',tipo:'classificar',
+      q:'No projeto <code>vendaja-analise</code>, o que vai para o Git e o que fica fora?',
+      hint:'Escolha um lado para cada item. O porquê aparece logo depois.',
+      cats:['Vai para o Git','Fica fora do Git'],
+      items:[
+        {t:'<code>meltano.yml</code>',a:0,why:'É o arquivo do projeto: a única fonte de verdade sobre plugins, ambientes, jobs e agendamentos. Sem ele no Git não há revisão nem GitOps. (§2 Projeto e meltano.yml)'},
+        {t:'<code>.env</code> com a senha do banco multilojas',a:1,why:'Guarda configuração sensível ou específica do ambiente; o <code>.gitignore</code> criado pelo <code>meltano init</code> já o exclui. (§2 .env; §5, erro 9)'},
+        {t:'Lock files em <code>plugins/</code>',a:0,why:'Deixam a definição de cada plugin estável e versionada, e tornam a instalação reproduzível no CI e em produção sem login no Hub. (§2 Lock file; §5, erro 9; §6, ponto 05)'},
+        {t:'Pasta <code>.meltano/</code> (<code>meltano.db</code>, logs, venvs)',a:1,why:'São arquivos internos e específicos da máquina: o banco de sistema, os logs de cada execução e um ambiente virtual por plugin. (§2 .meltano)'}
+      ],
+      sum:'Regra do guia: o projeto vai inteiro para o Git, menos o que é segredo (<code>.env</code>) e o que é da máquina (<code>.meltano/</code>). (§5, erro 9)'},
+    e2:{n:2,kind:'mc',tipo:'múltipla escolha',
+      q:'O <code>tap-postgres</code> que você instalou com <code>meltano add</code> é o quê?',
+      opts:[
+        {t:'Um tap Singer instalado como plugin: um pacote pip, num venv só dele, com uma descrição (settings, capabilities) que o Meltano entende.',ok:1,why:'Isso. O extractor é o tap Singer do ponto 01, agora instalado e configurado pelo Meltano. (§2 Plugin; §7, pergunta 1)'},
+        {t:'Um conector do Meltano que troca o protocolo Singer por um formato próprio.',ok:0,why:'Não. O Meltano orquestra taps e targets Singer; os dados continuam passando como mensagens SCHEMA, RECORD e STATE. É o erro comum nº 1 do guia. (§5, erro 1)'},
+        {t:'Um trecho de código Python que você escreve dentro do <code>meltano.yml</code>.',ok:0,why:'Não. Extractors são pacotes pip instalados num venv em <code>.meltano/</code>. Mesmo num plugin customizado, você escreve a descrição (<code>namespace</code>, <code>pip_url</code>, <code>executable</code>), não o código. (§2 Plugin customizado)'}
+      ]},
+    e3:{n:3,kind:'mc',tipo:'múltipla escolha',
+      q:'Você quer rodar o pipeline da VendaJá contra produção. O que faz?',
+      opts:[
+        {t:'Mantém um arquivo <code>.env.prod</code> e troca o <code>.env</code> antes de rodar.',ok:0,why:'Não. Ambientes existem justamente para rodar os mesmos comandos contra vários ambientes sem trocar entre vários arquivos <code>.env</code>. (§2 Environments)'},
+        {t:'Roda <code>meltano --environment=prod run tap-postgres target-postgres</code>.',ok:1,why:'Isso. Uma única opção de linha de comando (ou variável de ambiente) escolhe o ambiente, e o <code>prod</code> sobrescreve a <code>config</code> e o <code>select</code> do <code>dev</code>. O State ID também muda: <code>prod:…</code>. (§2 Environments; §4, passo 6)'},
+        {t:'Copia o projeto para uma pasta <code>vendaja-analise-prod</code> e edita lá.',ok:0,why:'Não. O projeto é a única fonte de verdade dos pipelines; duas cópias viram duas verdades para manter em dia. (§2 Projeto)'}
+      ]},
+    e4:{n:4,kind:'mc',tipo:'múltipla escolha',
+      q:'Um lojista apaga um pedido de teste no banco multilojas. Que método de replicação faz essa exclusão chegar ao banco de análise?',
+      opts:[
+        {t:'<code>FULL_TABLE</code>',ok:0,why:'Não. Ele extrai todos os registros de novo em toda execução: o pedido apagado só deixa de vir, e com um target que só acrescenta linhas as cópias antigas continuam lá. (§3 métodos; §4, passo 6)'},
+        {t:'<code>INCREMENTAL</code> pela coluna <code>updated_at</code>',ok:0,why:'Não. O incremental por chave pega inclusões e alterações, não exclusões. É o contra-argumento que o guia leva ao ponto 06 (CQRS). (§3 métodos; §6, ponto 06)'},
+        {t:'<code>LOG_BASED</code>',ok:1,why:'Isso. Ele lê os logs binários do banco e pega inclusões, alterações e exclusões. Ressalva do guia: nem todo banco e nem todo extrator suportam; confirme antes. (§3 métodos)'}
+      ]},
+    e5:{n:5,kind:'order',tipo:'ordenar',
+      q:'Ponha em ordem o que <code>meltano --environment=prod run tap-postgres target-postgres</code> faz.',
+      hint:'Clique nos passos na ordem certa, do primeiro ao último.',
+      items:[
+        'Busca no state backend o estado do State ID <code>prod:tap-postgres-to-target-postgres</code>',
+        'Gera a configuração do tap, o catálogo filtrado pelo <code>select</code> e o <code>state.json</code>',
+        'O <code>tap-postgres</code> emite mensagens SCHEMA, RECORD e STATE',
+        'O <code>target-postgres</code> grava os dados e só então devolve o STATE',
+        'O Meltano grava o estado novo no state backend'
+      ],
+      show:[2,4,0,3,1],
+      why:'O tap precisa receber configuração, catálogo e estado antes de começar, por isso o Meltano busca o estado primeiro. O target só emite STATE depois de persistir os dados, e só então o Meltano grava o estado novo. Se cair no meio, a próxima execução parte do último estado completo, mesclado com os parciais. (§3, diagrama e passos 2 a 5)'},
+    e6:{n:6,kind:'mc',tipo:'múltipla escolha',
+      q:'Alguém renomeou o ambiente <code>prod</code> para <code>producao</code> no <code>meltano.yml</code>. Na próxima execução, o que acontece com o estado?',
+      opts:[
+        {t:'Nada: o Meltano acha o estado pelo nome do tap.',ok:0,why:'Não. O State ID é <code>&lt;ambiente&gt;:&lt;tap&gt;-to-&lt;target&gt;</code>: o ambiente faz parte do nome. (§2 State ID)'},
+        {t:'Nasce outro State ID, <code>producao:tap-postgres-to-target-postgres</code>, sem histórico; <code>meltano state copy</code> ou <code>move</code> levam o estado.',ok:1,why:'Isso. Mudar o tap, o target ou o ambiente cria outro ID, sem histórico. Para levar o estado junto, há <code>meltano state copy</code> e <code>meltano state move</code>. (§5, erro 4)'},
+        {t:'O estado antigo é apagado do backend.',ok:0,why:'Não. O estado antigo continua guardado com o nome antigo; o problema é que ninguém mais o procura. Por isso existem <code>state copy</code> e <code>state move</code>. (§5, erro 4)'}
+      ]}
+  };
+
+  var stage=document.getElementById('stage'), dlg=document.getElementById('dlg');
+  var cur=0, lastBag=0, lastOk=-1, ANS={};
+  function $(id){return document.getElementById(id)}
+  function q(s,c){return [].slice.call((c||document).querySelectorAll(s))}
+
+  // ---------- Progresso salvo ----------
+  function load(){try{var d=JSON.parse(localStorage.getItem(KEY)||'{}');if(d&&typeof d==='object'){if(d.ans)ANS=d.ans;if(typeof d.cur==='number')return d.cur}}catch(e){}return 0}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify({cur:cur,ans:ANS}))}catch(e){}}
+
+  // ---------- Mapa: trilho e estações ----------
+  function buildMap(){
+    var d='M'+(POS[0][0]-110)+' '+POS[0][1]+' L'+POS[0][0]+' '+POS[0][1];
+    for(var i=1;i<POS.length;i++){var a=POS[i-1],b=POS[i],mx=(a[0]+b[0])/2;d+=' C'+mx+' '+a[1]+' '+mx+' '+b[1]+' '+b[0]+' '+b[1]}
+    d+=' L'+(POS[POS.length-1][0]+120)+' '+POS[POS.length-1][1];
+    ['sleepers','rails','railgap'].forEach(function(id){$(id).setAttribute('d',d)});
+    var g=$('nodes'),ns='http://www.w3.org/2000/svg',html='';
+    POS.forEach(function(p,i){
+      var end=(i===0||i===POS.length-1);
+      html+='<g class="node" data-p="'+i+'" transform="translate('+p[0]+','+p[1]+')">';
+      if(end){html+='<use href="#c-db" x="-19" y="12" width="38" height="38"/>'}
+      else{html+='<circle class="dot" cx="0" cy="30" r="16"/><text class="num" x="0" y="37" text-anchor="middle">'+i+'</text>'}
+      html+='<text class="lbl" x="0" y="'+(end?70:68)+'" text-anchor="middle">'+PLACES[i]+'</text></g>';
+    });
+    g.innerHTML=html;
+  }
+
+  // ---------- Exercícios ----------
+  function letter(i){return String.fromCharCode(65+i)}
+  function buildEx(){
+    Object.keys(EX).forEach(function(id){
+      var x=EX[id], el=$('s-'+id), h='';
+      h+='<p class="label">Exercício da estação '+x.n+' de 6 · '+x.tipo+'</p><p class="q">'+x.q+'</p>';
+      if(x.hint)h+='<p class="hint">'+x.hint+'</p>';
+      if(x.kind==='mc'){
+        h+='<div class="opts">';
+        x.opts.forEach(function(o,i){h+='<button type="button" class="opt" data-i="'+i+'"><i>'+letter(i)+'</i><span>'+o.t+'</span><span class="why">'+o.why+'</span></button>'});
+        h+='</div><p class="hint">Atalho: teclas 1, 2 e 3.</p>';
+      }else if(x.kind==='class'){
+        h+='<div class="rows">';
+        x.items.forEach(function(it,i){h+='<div class="row" data-i="'+i+'"><span class="t"><span class="mk"></span>'+it.t+'</span>'+x.cats.map(function(c,k){return '<button type="button" data-c="'+k+'">'+c+'</button>'}).join('')+'<span class="why">'+it.why+'</span></div>'});
+        h+='</div>';
+      }else{
+        h+='<div class="ord"><div class="col"><p class="ch lh">Passos embaralhados: clique na ordem</p><div class="shuf">';
+        x.show.forEach(function(k,j){h+='<button type="button" class="oi" data-k="'+k+'"><i>'+letter(j)+'</i><span>'+x.items[k]+'</span></button>'});
+        h+='</div><div class="rightlist">';
+        x.items.forEach(function(t,j){h+='<div class="slot full right"><i>'+(j+1)+'</i><span>'+t+'</span></div>'});
+        h+='</div></div><div class="col"><p class="ch">Sua ordem</p>';
+        x.items.forEach(function(t,j){h+='<div class="slot uslot" data-j="'+j+'"><i>'+(j+1)+'</i><span>…</span></div>'});
+        h+='</div></div>';
+      }
+      h+='<div class="exbar"><div class="fb"></div><button type="button" class="redo">Refazer este exercício</button></div>';
+      el.innerHTML=h;
+      q('.opt',el).forEach(function(b){b.addEventListener('click',function(){answerMc(id,+b.dataset.i)})});
+      q('.row button',el).forEach(function(b){b.addEventListener('click',function(){answerClass(id,+b.parentNode.dataset.i,+b.dataset.c)})});
+      q('.oi',el).forEach(function(b){b.addEventListener('click',function(){answerOrder(id,+b.dataset.k)})});
+      el.querySelector('.redo').addEventListener('click',function(){delete ANS[id];save();paintEx(id);updateScore()});
+    });
+  }
+  function status(id){ // null = sem resposta completa; true/false = certo/errado
+    var x=EX[id], a=ANS[id];
+    if(a===undefined||a===null)return null;
+    if(x.kind==='mc')return !!x.opts[a].ok;
+    if(x.kind==='class'){for(var i=0;i<x.items.length;i++){if(a[i]===undefined||a[i]===null)return null}return x.items.every(function(it,i){return it.a===a[i]})}
+    if(a.length<x.items.length)return null;
+    return a.every(function(k,j){return k===j});
+  }
+  function paintEx(id){
+    var x=EX[id], el=$('s-'+id), a=ANS[id], st=status(id), fb=el.querySelector('.fb'), redo=el.querySelector('.redo');
+    var hn=el.querySelector('.hint');if(hn&&x.kind!=='mc')hn.style.display=st===null?'':'none';
+    if(x.kind==='mc'){
+      var ans=(a!==undefined&&a!==null);
+      el.classList.toggle('done',ans);
+      q('.opt',el).forEach(function(b,i){b.disabled=ans;b.classList.toggle('right',ans&&!!x.opts[i].ok);b.classList.toggle('wrong',ans&&i===a&&!x.opts[i].ok);b.classList.toggle('faded',ans&&i!==a&&!x.opts[i].ok)});
+      redo.classList.toggle('show',ans);
+      if(ans){fb.className='fb show '+(st?'good':'bad');fb.innerHTML=st?'<b>Certo.</b> Leia também por que as outras opções não servem.':'<b>Ainda não.</b> A resposta certa está em verde; o porquê de cada opção está embaixo dela.'}
+      else{fb.className='fb';fb.innerHTML=''}
+    }else if(x.kind==='class'){
+      a=a||[];
+      q('.row',el).forEach(function(r,i){var v=a[i], has=(v!==undefined&&v!==null);
+        r.classList.toggle('answered',has);r.classList.toggle('right',has&&v===x.items[i].a);r.classList.toggle('wrong',has&&v!==x.items[i].a);
+        r.querySelector('.mk').textContent=has?(v===x.items[i].a?'✓':'✗'):'';
+        q('button',r).forEach(function(b){b.disabled=has;b.classList.toggle('sel',has&&+b.dataset.c===v)})});
+      var any=a.some(function(v){return v!==undefined&&v!==null});
+      redo.classList.toggle('show',any);
+      if(st===null){fb.className='fb';fb.innerHTML=''}
+      else{var n=x.items.filter(function(it,i){return it.a===a[i]}).length;fb.className='fb show '+(st?'good':'bad');fb.innerHTML=(st?'<b>Certo: 4 de 4.</b> ':'<b>'+n+' de 4 certos.</b> ')+x.sum}
+    }else{
+      a=a||[];
+      q('.oi',el).forEach(function(b){b.disabled=a.indexOf(+b.dataset.k)>=0||st!==null});
+      q('.uslot',el).forEach(function(s,j){var k=a[j], has=(k!==undefined);
+        s.classList.toggle('full',has);s.classList.toggle('right',st!==null&&has&&k===j);s.classList.toggle('wrong',st!==null&&has&&k!==j);
+        s.querySelector('span').innerHTML=has?x.items[k]:'…'});
+      redo.classList.toggle('show',a.length>0);
+      el.querySelector('.ord').classList.toggle('fin',st!==null);
+      el.querySelector('.lh').textContent=st===null?'Passos embaralhados: clique na ordem':'Ordem certa';
+      if(st===null){fb.className='fb';fb.innerHTML=''}
+      else{fb.className='fb show '+(st?'good':'bad');fb.innerHTML=(st?'<b>Certo, na ordem.</b> ':'<b>Ainda não:</b> compare as duas colunas. ')+x.why}
+    }
+  }
+  function answerMc(id,i){if(ANS[id]!==undefined&&ANS[id]!==null)return;ANS[id]=i;afterAnswer(id)}
+  function answerClass(id,i,c){var a=ANS[id]||[];if(a[i]!==undefined&&a[i]!==null)return;a[i]=c;ANS[id]=a;afterAnswer(id,c===EX[id].items[i].a)}
+  function answerOrder(id,k){var a=ANS[id]||[];if(a.indexOf(k)>=0||a.length>=EX[id].items.length)return;a.push(k);ANS[id]=a;afterAnswer(id)}
+  function afterAnswer(id,partial){
+    save();paintEx(id);var st=status(id);
+    if(st!==null)sndAnswer(st);else if(partial!==undefined)sndAnswer(partial,true);else blip();
+    updateScore();
+  }
+  function score(){return Object.keys(EX).filter(function(id){return status(id)===true}).length}
+  function updateScore(){
+    var s=score();$('h-ok').textContent=s;
+    $('endscore').textContent='Exercícios certos: '+s+' de 6';
+    if(lastOk>=0&&s>lastOk){var e=$('okstat');e.classList.remove('bump');void e.offsetWidth;e.classList.add('bump')}
+    lastOk=s;
+  }
+
+  // ---------- Desenho de cada fala ----------
+  function render(){
+    var st=0, scene='intro', rev=0, bag=0;
+    for(var i=0;i<=cur;i++){
+      if(B[i].st!==undefined)st=B[i].st;
+      if(B[i].scene){scene=B[i].scene;rev=0}
+      if(B[i].rev!==undefined)rev=B[i].rev;
+      if(B[i].bag!==undefined)bag=B[i].bag;
+    }
+    var b=B[cur];
+    $('hero').style.transform='translate('+POS[st][0]+'px,'+POS[st][1]+'px)';
+    q('#map .node').forEach(function(n){var p=+n.dataset.p;n.classList.toggle('cur',p===st);n.classList.toggle('done',p<st)});
+    stage.classList.toggle('tall',!!TALL[scene]);
+    q('.scene').forEach(function(s){s.classList.toggle('on',s.id==='s-'+scene)});
+    q('#s-'+scene+' .r').forEach(function(e){e.classList.toggle('on',+e.dataset.r<=rev)});
+    if(EX[scene])paintEx(scene);
+    $('bag').classList.toggle('picked',!!b.pick);
+    $('open').classList.toggle('on',!!b.open);
+    $('nav').classList.toggle('hide',!!b.open);
+    $('bnext').disabled=cur===B.length-1; $('bprev').disabled=cur===0;
+    $('pos').textContent='Fala '+(cur+1)+' de '+B.length;
+    $('hst').textContent=HST[st];
+    dlg.className=b.who;
+    $('faceuse').setAttribute('href','#c-'+b.who);
+    var f=$('face');f.classList.remove('pop');void f.offsetWidth;f.classList.add('pop');
+    if(b.who==='grem'){void dlg.offsetWidth;dlg.classList.add('shake')}
+    if(b.who==='prz'){void dlg.offsetWidth;dlg.classList.add('angry')}
+    $('who').textContent=NAMES[b.who];
+    $('say').innerHTML=b.text;
+    $('h-bag').textContent=bag;
+    var bs=$('bagstat');
+    if(bag>lastBag){bs.classList.remove('bump');void bs.offsetWidth;bs.classList.add('bump')}
+    lastBag=bag;
+    updateScore();
+    sfx(b,st,bag);
+    save();
+    if(location.hash!=='#'+cur)history.replaceState(null,'',location.pathname+location.search+'#'+cur);
+  }
+
+  // ---------- Som sintetizado (Web Audio): desligado até o primeiro toque; M alterna ----------
+  var AC=null, master=null, muted=false, prev={st:0,bag:0,pick:0,cur:-1};
+  function noiseBuf(sec){var n=Math.floor(AC.sampleRate*sec), b=AC.createBuffer(1,n,AC.sampleRate), d=b.getChannelData(0), last=0;
+    for(var i=0;i<n;i++){var w=Math.random()*2-1;last=(last+0.02*w)/1.02;d[i]=last*3.5}return b}
+  function audioOn(){
+    if(AC){if(AC.state==='suspended')AC.resume().then(showSnd);return}
+    var C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    AC=new C();master=AC.createGain();master.gain.value=muted?0:1;master.connect(AC.destination);
+    AC.onstatechange=showSnd;showSnd();
+  }
+  function showSnd(){var e=$('snd'),run=AC&&AC.state==='running';e.textContent=!run?'♪ Som: toque para ligar':(muted?'♪ Som desligado (tecla M)':'♪ Som ligado (tecla M)');e.classList.toggle('on',!!run&&!muted)}
+  function toggleMute(){if(!AC){audioOn();return}muted=!muted;master.gain.setTargetAtTime(muted?0:1,AC.currentTime,0.05);showSnd()}
+  function live(){return AC&&AC.state==='running'&&!muted}
+  function tone(t,f,d,v,type){var o=AC.createOscillator(),g=AC.createGain();o.type=type||'triangle';o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(v,t+0.012);g.gain.exponentialRampToValueAtTime(0.0001,t+d);o.connect(g);g.connect(master);o.start(t);o.stop(t+d+0.02)}
+  function whistle(t){ // apito do trem: dois tons com sopro
+    [554,698].forEach(function(f){var o=AC.createOscillator(),g=AC.createGain(),lp=AC.createBiquadFilter();o.type='sawtooth';o.frequency.setValueAtTime(f*0.97,t);o.frequency.linearRampToValueAtTime(f,t+0.12);
+      lp.type='lowpass';lp.frequency.value=1800;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.07,t+0.08);g.gain.setValueAtTime(0.07,t+0.6);g.gain.exponentialRampToValueAtTime(0.0001,t+0.95);
+      o.connect(lp);lp.connect(g);g.connect(master);o.start(t);o.stop(t+1)});
+    var s=AC.createBufferSource();s.buffer=noiseBuf(1);var bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=2400;bp.Q.value=1.2;var g2=AC.createGain();
+    g2.gain.setValueAtTime(0.0001,t);g2.gain.exponentialRampToValueAtTime(0.25,t+0.08);g2.gain.exponentialRampToValueAtTime(0.0001,t+0.95);s.connect(bp);bp.connect(g2);g2.connect(master);s.start(t);s.stop(t+1)}
+  function chug(t,n){for(var i=0;i<n;i++){var s=AC.createBufferSource();s.buffer=noiseBuf(0.18);var lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=600;var g=AC.createGain();var st=t+i*0.24;
+    g.gain.setValueAtTime(0.0001,st);g.gain.exponentialRampToValueAtTime(0.5,st+0.02);g.gain.exponentialRampToValueAtTime(0.0001,st+0.17);s.connect(lp);lp.connect(g);g.connect(master);s.start(st);s.stop(st+0.18)}}
+  function thunk(t){var o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(190,t);o.frequency.exponentialRampToValueAtTime(70,t+0.16);
+    g.gain.setValueAtTime(0.22,t);g.gain.exponentialRampToValueAtTime(0.0005,t+0.22);o.connect(g);g.connect(master);o.start(t);o.stop(t+0.25)}
+  function cackle(t){ // risadinha aguda do Gremlin
+    var bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1400;bp.Q.value=2;bp.connect(master);
+    for(var i=0;i<6;i++){var st=t+i*0.12,f0=420-i*18,o=AC.createOscillator(),g=AC.createGain();o.type='sawtooth';
+      o.frequency.setValueAtTime(f0*1.15,st);o.frequency.exponentialRampToValueAtTime(f0*0.85,st+0.09);
+      g.gain.setValueAtTime(0.0001,st);g.gain.exponentialRampToValueAtTime(0.35,st+0.02);g.gain.exponentialRampToValueAtTime(0.0001,st+0.1);o.connect(g);g.connect(bp);o.start(st);o.stop(st+0.11)}}
+  function grumble(t){var o=AC.createOscillator(),g=AC.createGain(),lp=AC.createBiquadFilter();o.type='sawtooth';lp.type='lowpass';lp.frequency.value=700;
+    o.frequency.setValueAtTime(120,t);o.frequency.linearRampToValueAtTime(165,t+0.25);o.frequency.linearRampToValueAtTime(95,t+0.7);
+    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.25,t+0.06);g.gain.setValueAtTime(0.25,t+0.5);g.gain.exponentialRampToValueAtTime(0.0001,t+0.75);
+    o.connect(lp);lp.connect(g);g.connect(master);o.start(t);o.stop(t+0.8);thunk(t+0.11);thunk(t+0.33)}
+  function pop(t){tone(t,740,0.09,0.1);tone(t+0.055,1110,0.11,0.08)}
+  function attn(t){tone(t,392,0.18,0.12);tone(t+0.13,587,0.26,0.12)}
+  function chime(t){[523,659,784,1047].forEach(function(f,i){tone(t+i*0.11,f,0.42,0.11,'sine')})}
+  function blip(){if(!live())return;tone(AC.currentTime+0.01,880,0.08,0.08)}
+  function sndAnswer(ok,partial){if(!live())return;var t=AC.currentTime+0.02;
+    if(ok){if(partial){tone(t,784,0.12,0.1);tone(t+0.08,1047,0.18,0.1)}else chime(t)}
+    else{tone(t,330,0.18,0.12,'square');tone(t+0.16,247,0.32,0.12,'square')}}
+  function sfx(b,st,bag){
+    var fwd=cur>prev.cur;
+    if(live()){
+      var t=AC.currentTime+0.02;
+      if(b.who==='grem')cackle(t+0.1);
+      else if(b.who==='prz')grumble(t+0.05);
+      else if(fwd&&st>prev.st){whistle(t);chug(t+0.3,6)}
+      else if(fwd&&bag>prev.bag){thunk(t);tone(t+0.05,660,0.12,0.06)}
+      else if(fwd&&b.pick&&!prev.pick)chime(t);
+      else if(b.scene)attn(t);
+      else pop(t);
+    }
+    prev={st:st,bag:bag,pick:b.pick?1:0,cur:cur};
+  }
+
+  // ---------- Navegação ----------
+  function go(i){if(i<0||i>=B.length||i===cur)return;cur=i;render()}
+  function next(){go(cur+1)}
+  function back(){go(cur-1)}
+  function exKeys(k){ // atalhos 1 a 5 dentro de um exercício
+    var scene=null;for(var i=0;i<=cur;i++){if(B[i].scene)scene=B[i].scene}
+    var x=EX[scene];if(!x)return false;var n=parseInt(k,10);if(!(n>=1))return false;
+    if(x.kind==='mc'&&n<=x.opts.length){answerMc(scene,n-1);return true}
+    if(x.kind==='order'&&n<=x.show.length){answerOrder(scene,x.show[n-1]);return true}
+    return false;
+  }
+  addEventListener('pointerdown',audioOn,{passive:true});
+  addEventListener('keydown',function(e){
+    var k=e.key.toLowerCase();
+    if(k==='m'){toggleMute();return}
+    audioOn();
+    var onBtn=e.target&&e.target.tagName==='BUTTON';
+    if(k==='arrowright'||k==='pagedown'){e.preventDefault();next()}
+    else if(k==='arrowleft'||k==='pageup'){e.preventDefault();back()}
+    else if((k===' '||k==='enter')&&!onBtn){e.preventDefault();next()}
+    else if(k==='home'){e.preventDefault();go(0)}
+    else if(k==='end'){e.preventDefault();go(B.length-1)}
+    else if(/^[1-5]$/.test(k)){exKeys(k)}
+  });
+  $('bnext').addEventListener('click',next);
+  $('bprev').addEventListener('click',back);
+  $('cta').addEventListener('click',function(){audioOn();next()});
+  $('snd').addEventListener('click',function(e){e.stopPropagation();toggleMute()});
+  $('restart').addEventListener('click',function(){go(0)});
+  $('wipe').addEventListener('click',function(){ANS={};save();Object.keys(EX).forEach(paintEx);updateScore()});
+  addEventListener('hashchange',function(){var h=parseInt(location.hash.slice(1),10);if(h>=0&&h<B.length&&h!==cur){cur=h;render()}});
+
+  buildMap();buildEx();
+  var saved=load(), h=parseInt(location.hash.slice(1),10);
+  cur=(h>=0&&h<B.length)?h:((saved>=0&&saved<B.length)?saved:0);
+  prev.cur=cur;
+  render();
+})();
+</script>
+</body>
+</html>
